@@ -1,0 +1,11 @@
+services:
+  freezertracker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: freezertracker
+    ports:
+      - "5080:5080"
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
