@@ -13,6 +13,8 @@ public enum MutationStatus
 
 public sealed record ItemMutationResult(MutationStatus Status, FreezerItem? Item = null);
 
+public sealed record ItemTimestamps(DateTimeOffset? DateAdded, DateTimeOffset? DateRemoved);
+
 public sealed class FreezerRepository
 {
     private readonly FreezerDb _db;
@@ -36,17 +38,61 @@ public sealed class FreezerRepository
             """;
         command.Parameters.AddWithValue("$state", (int)ItemState.InFreezer);
 
-        var items = new List<FreezerItem>();
-        using var reader = command.ExecuteReader();
-        while (reader.Read())
+        return ReadItems(command);
+    }
+
+    public IReadOnlyList<FreezerItem> GetAllItems()
+    {
+        using var connection = _db.CreateConnection();
+        connection.Open();
+
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT id, name, state
+            FROM items
+            ORDER BY state ASC, name COLLATE NOCASE, id;
+            """;
+
+        return ReadItems(command);
+    }
+
+    public ItemTimestamps GetItemTimestamps(string id)
+    {
+        using var connection = _db.CreateConnection();
+        connection.Open();
+
+        DateTimeOffset? dateAdded = null;
+        using (var addedCommand = connection.CreateCommand())
         {
-            items.Add(new FreezerItem(
-                reader.GetString(0),
-                reader.GetString(1),
-                (ItemState)reader.GetInt32(2)));
+            addedCommand.CommandText = """
+                SELECT occurred_at
+                FROM item_events
+                WHERE item_id = $id AND event_type IN ($added, $reused)
+                ORDER BY occurred_at DESC, event_id DESC
+                LIMIT 1;
+                """;
+            addedCommand.Parameters.AddWithValue("$id", id);
+            addedCommand.Parameters.AddWithValue("$added", (int)ItemEventType.Added);
+            addedCommand.Parameters.AddWithValue("$reused", (int)ItemEventType.Reused);
+            dateAdded = ParseUtcTimestamp(addedCommand.ExecuteScalar() as string);
         }
 
-        return items;
+        DateTimeOffset? dateRemoved = null;
+        using (var removedCommand = connection.CreateCommand())
+        {
+            removedCommand.CommandText = """
+                SELECT occurred_at
+                FROM item_events
+                WHERE item_id = $id AND event_type = $removed
+                ORDER BY occurred_at DESC, event_id DESC
+                LIMIT 1;
+                """;
+            removedCommand.Parameters.AddWithValue("$id", id);
+            removedCommand.Parameters.AddWithValue("$removed", (int)ItemEventType.Removed);
+            dateRemoved = ParseUtcTimestamp(removedCommand.ExecuteScalar() as string);
+        }
+
+        return new ItemTimestamps(dateAdded, dateRemoved);
     }
 
     public FreezerItem? GetItem(string id)
@@ -290,5 +336,36 @@ public sealed class FreezerRepository
         command.Parameters.AddWithValue("$note", (object?)note ?? DBNull.Value);
         command.Parameters.AddWithValue("$occurred_at", DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));
         command.ExecuteNonQuery();
+    }
+
+    private static IReadOnlyList<FreezerItem> ReadItems(SqliteCommand command)
+    {
+        var items = new List<FreezerItem>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            items.Add(new FreezerItem(
+                reader.GetString(0),
+                reader.GetString(1),
+                (ItemState)reader.GetInt32(2)));
+        }
+
+        return items;
+    }
+
+    private static DateTimeOffset? ParseUtcTimestamp(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        return DateTimeOffset.TryParse(
+            raw,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.RoundtripKind | DateTimeStyles.AssumeUniversal,
+            out var parsed)
+            ? parsed
+            : null;
     }
 }

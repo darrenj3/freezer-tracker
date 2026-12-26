@@ -13,15 +13,17 @@ app.Services.GetRequiredService<FreezerDb>().Initialize();
 app.MapGet("/", (HttpRequest request, FreezerRepository repo) =>
 {
     var msg = request.Query["msg"].ToString();
-    var items = repo.GetInFreezerItems();
-    var html = HtmlPages.RenderHomePage(items, string.IsNullOrWhiteSpace(msg) ? null : msg);
+    var showAll = string.Equals(request.Query["all"].ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var items = showAll ? repo.GetAllItems() : repo.GetInFreezerItems();
+    var html = HtmlPages.RenderHomePage(items, string.IsNullOrWhiteSpace(msg) ? null : msg, showAll);
     return HtmlResult(html);
 });
 
 app.MapGet("/i/{id}", (string id, FreezerRepository repo) =>
 {
     var item = repo.GetItem(id);
-    var html = HtmlPages.RenderItemPage(id, item);
+    var timestamps = item is not null ? repo.GetItemTimestamps(id) : null;
+    var html = HtmlPages.RenderItemPage(id, item, timestamps);
     return HtmlResult(html);
 });
 
@@ -34,16 +36,19 @@ app.MapPost("/i/{id}/add", async (string id, HttpRequest request, FreezerReposit
     if (string.IsNullOrWhiteSpace(trimmedName))
     {
         var current = repo.GetItem(id);
-        var html = HtmlPages.RenderItemPage(id, current, nameOverride: rawName, errorMessage: "Please enter a name.");
+        var timestamps = current is not null ? repo.GetItemTimestamps(id) : null;
+        var html = HtmlPages.RenderItemPage(id, current, timestamps, nameOverride: rawName, errorMessage: "Please enter a name.");
         return HtmlResult(html, StatusCodes.Status400BadRequest);
     }
 
     var result = repo.AddItem(id, trimmedName);
     if (result.Status == MutationStatus.AlreadyExists)
     {
+        var timestamps = repo.GetItemTimestamps(id);
         var html = HtmlPages.RenderItemPage(
             id,
             result.Item,
+            timestamps,
             errorMessage: "This item already exists.");
         return HtmlResult(html, StatusCodes.Status409Conflict);
     }
@@ -60,7 +65,8 @@ app.MapPost("/i/{id}/update", async (string id, HttpRequest request, FreezerRepo
     if (string.IsNullOrWhiteSpace(trimmedName))
     {
         var current = repo.GetItem(id);
-        var html = HtmlPages.RenderItemPage(id, current, nameOverride: rawName, errorMessage: "Please enter a name.");
+        var timestamps = current is not null ? repo.GetItemTimestamps(id) : null;
+        var html = HtmlPages.RenderItemPage(id, current, timestamps, nameOverride: rawName, errorMessage: "Please enter a name.");
         return HtmlResult(html, StatusCodes.Status400BadRequest);
     }
 
@@ -73,9 +79,11 @@ app.MapPost("/i/{id}/update", async (string id, HttpRequest request, FreezerRepo
 
     if (result.Status == MutationStatus.InvalidState)
     {
+        var timestamps = repo.GetItemTimestamps(id);
         var html = HtmlPages.RenderItemPage(
             id,
             result.Item,
+            timestamps,
             errorMessage: "Only items currently in the freezer can be updated.");
         return HtmlResult(html, StatusCodes.Status409Conflict);
     }
@@ -94,9 +102,11 @@ app.MapPost("/i/{id}/remove", (string id, FreezerRepository repo) =>
 
     if (result.Status == MutationStatus.InvalidState)
     {
+        var timestamps = repo.GetItemTimestamps(id);
         var html = HtmlPages.RenderItemPage(
             id,
             result.Item,
+            timestamps,
             errorMessage: "This item is already removed from the freezer.");
         return HtmlResult(html, StatusCodes.Status409Conflict);
     }
@@ -113,7 +123,8 @@ app.MapPost("/i/{id}/readd", async (string id, HttpRequest request, FreezerRepos
     if (string.IsNullOrWhiteSpace(trimmedName))
     {
         var current = repo.GetItem(id);
-        var html = HtmlPages.RenderItemPage(id, current, nameOverride: rawName, errorMessage: "Please enter a name.");
+        var timestamps = current is not null ? repo.GetItemTimestamps(id) : null;
+        var html = HtmlPages.RenderItemPage(id, current, timestamps, nameOverride: rawName, errorMessage: "Please enter a name.");
         return HtmlResult(html, StatusCodes.Status400BadRequest);
     }
 
@@ -126,9 +137,11 @@ app.MapPost("/i/{id}/readd", async (string id, HttpRequest request, FreezerRepos
 
     if (result.Status == MutationStatus.InvalidState)
     {
+        var timestamps = repo.GetItemTimestamps(id);
         var html = HtmlPages.RenderItemPage(
             id,
             result.Item,
+            timestamps,
             errorMessage: "This item is already in the freezer.");
         return HtmlResult(html, StatusCodes.Status409Conflict);
     }

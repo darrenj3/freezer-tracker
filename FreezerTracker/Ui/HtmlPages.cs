@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using FreezerTracker.Data;
@@ -52,11 +53,13 @@ public static class HtmlPages
         }
         header {
             margin-bottom: 16px;
+            text-align: center;
         }
         h1 {
             margin: 0 0 4px 0;
             font-size: 24px;
             line-height: 1.25;
+            text-align: center;
         }
         .item-id {
             margin: 0;
@@ -103,6 +106,23 @@ public static class HtmlPages
         }
         .field {
             margin-bottom: 16px;
+        }
+        .item-dates {
+            margin: -4px 0 16px 0;
+            padding: 10px 12px;
+            background: var(--notice-bg);
+            border: 1px solid var(--notice-border);
+            border-radius: 10px;
+            font-size: 14px;
+            line-height: 1.5;
+            color: var(--notice-text);
+        }
+        .item-date {
+            margin: 0;
+        }
+        .item-date-label {
+            font-weight: 600;
+            color: var(--text);
         }
         label {
             display: block;
@@ -196,6 +216,15 @@ public static class HtmlPages
             color: var(--text);
             text-decoration: none;
         }
+        .item-link-removed {
+            background: #e5e7eb;
+            border-color: #d1d5db;
+            color: var(--muted);
+        }
+        .item-link-removed .item-name,
+        .item-link-removed .item-meta {
+            color: var(--muted);
+        }
         .item-name {
             font-size: 17px;
             font-weight: 600;
@@ -212,6 +241,25 @@ public static class HtmlPages
             color: var(--muted);
             font-size: 15px;
             line-height: 1.5;
+        }
+        .footer-toggle {
+            margin-top: 20px;
+            text-align: center;
+        }
+        .toggle-link {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 44px;
+            padding: 8px 14px;
+            font-size: 15px;
+            font-weight: 500;
+            color: var(--primary);
+            text-decoration: none;
+        }
+        .toggle-link:hover,
+        .toggle-link:active {
+            text-decoration: underline;
         }
         """;
 
@@ -272,7 +320,10 @@ public static class HtmlPages
         </script>
         """;
 
-    public static string RenderHomePage(IReadOnlyList<FreezerItem> items, string? confirmationMessage)
+    public static string RenderHomePage(
+        IReadOnlyList<FreezerItem> items,
+        string? confirmationMessage,
+        bool showAll = false)
     {
         var body = new StringBuilder();
         body.AppendLine("<header>");
@@ -287,9 +338,12 @@ public static class HtmlPages
 
         if (items.Count == 0)
         {
-            body.AppendLine("""
+            var emptyText = showAll
+                ? "No items recorded yet. Scan an item tag to add one."
+                : "No items currently in the freezer. Scan an item tag to add one.";
+            body.AppendLine($"""
                 <div class="card">
-                  <p class="empty">No items currently in the freezer. Scan an item tag to add one.</p>
+                  <p class="empty">{emptyText}</p>
                 </div>
                 """);
         }
@@ -301,9 +355,12 @@ public static class HtmlPages
                 var href = WebUtility.HtmlEncode($"/i/{Uri.EscapeDataString(item.Id)}");
                 var encodedName = WebUtility.HtmlEncode(item.Name);
                 var encodedId = WebUtility.HtmlEncode(item.Id);
+                var linkClass = item.State == ItemState.Removed
+                    ? "item-link item-link-removed"
+                    : "item-link";
                 body.AppendLine($"""
                       <li>
-                        <a class="item-link" href="{href}">
+                        <a class="{linkClass}" href="{href}">
                           <span class="item-name">{encodedName}</span>
                           <span class="item-meta">{encodedId}</span>
                         </a>
@@ -313,22 +370,34 @@ public static class HtmlPages
             body.AppendLine("</ul>");
         }
 
+        var toggleHref = showAll ? "/" : "/?all=true";
+        var toggleText = showAll
+            ? "Show in-freezer items only"
+            : "View all items (including removed)";
+        body.AppendLine($"""
+            <div class="footer-toggle">
+              <a class="toggle-link" href="{toggleHref}">{toggleText}</a>
+            </div>
+            """);
+
         return RenderDocument("Freezer Tracker", body.ToString(), script: null);
     }
 
     public static string RenderItemPage(
         string id,
         FreezerItem? existingItem,
+        ItemTimestamps? timestamps = null,
         string? nameOverride = null,
         string? errorMessage = null)
     {
         var encodedId = WebUtility.HtmlEncode(id);
         var escapedId = Uri.EscapeDataString(id);
         var inputNameValue = WebUtility.HtmlEncode(nameOverride ?? existingItem?.Name ?? string.Empty);
+        var datesHtml = RenderTimestampsBlock(existingItem, timestamps);
 
         var body = new StringBuilder();
         body.AppendLine("<header>");
-        body.AppendLine($"  <h1>Item</h1>");
+        body.AppendLine("  <h1>Item</h1>");
         body.AppendLine($"""  <p class="item-id">ID: <code>{encodedId}</code></p>""");
         body.AppendLine("</header>");
 
@@ -370,6 +439,7 @@ public static class HtmlPages
                       <label for="item-name">Name</label>
                       <input id="item-name" name="name" type="text" value="{inputNameValue}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" />
                     </div>
+                {datesHtml}
                     <div class="actions">
                       <button type="submit" class="btn btn-primary" data-requires-name="true">Update</button>
                     </div>
@@ -390,6 +460,7 @@ public static class HtmlPages
                       <label for="item-name">Name</label>
                       <input id="item-name" name="name" type="text" value="{inputNameValue}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" />
                     </div>
+                {datesHtml}
                     <div class="actions">
                       <button type="submit" class="btn btn-primary" data-requires-name="true">Re-add</button>
                     </div>
@@ -407,6 +478,42 @@ public static class HtmlPages
         var title = $"Item {id} - Freezer Tracker";
         return RenderDocument(title, body.ToString(), ItemScript);
     }
+
+    private static string RenderTimestampsBlock(FreezerItem? existingItem, ItemTimestamps? timestamps)
+    {
+        if (existingItem is null || timestamps is null)
+        {
+            return string.Empty;
+        }
+
+        var showDateAdded = timestamps.DateAdded.HasValue;
+        var showDateRemoved = timestamps.DateRemoved.HasValue &&
+            (existingItem.State == ItemState.Removed ||
+             (timestamps.DateAdded.HasValue && timestamps.DateRemoved.Value > timestamps.DateAdded.Value));
+
+        if (!showDateAdded && !showDateRemoved)
+        {
+            return string.Empty;
+        }
+
+        var sb = new StringBuilder();
+        sb.AppendLine("""    <div class="item-dates">""");
+        if (showDateAdded)
+        {
+            var formattedAdded = FormatLocalTimestamp(timestamps.DateAdded!.Value);
+            sb.AppendLine($"""      <p class="item-date"><span class="item-date-label">Date Added:</span> {WebUtility.HtmlEncode(formattedAdded)}</p>""");
+        }
+        if (showDateRemoved)
+        {
+            var formattedRemoved = FormatLocalTimestamp(timestamps.DateRemoved!.Value);
+            sb.AppendLine($"""      <p class="item-date"><span class="item-date-label">Date Removed:</span> {WebUtility.HtmlEncode(formattedRemoved)}</p>""");
+        }
+        sb.Append("    </div>");
+        return sb.ToString();
+    }
+
+    private static string FormatLocalTimestamp(DateTimeOffset timestamp) =>
+        timestamp.ToLocalTime().ToString("MM-dd-yyyy HH:mm", CultureInfo.InvariantCulture);
 
     private static string RenderDocument(string title, string bodyHtml, string? script)
     {
