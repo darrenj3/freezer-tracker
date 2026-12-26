@@ -22,7 +22,8 @@ public sealed class FreezerDb
 
         _connectionString = new SqliteConnectionStringBuilder
         {
-            DataSource = DatabasePath
+            DataSource = DatabasePath,
+            ForeignKeys = true
         }.ToString();
     }
 
@@ -41,7 +42,10 @@ public sealed class FreezerDb
 
         using (var pragmaCommand = connection.CreateCommand())
         {
-            pragmaCommand.CommandText = "PRAGMA journal_mode = WAL;";
+            pragmaCommand.CommandText = """
+                PRAGMA journal_mode = WAL;
+                PRAGMA foreign_keys = ON;
+                """;
             pragmaCommand.ExecuteNonQuery();
         }
 
@@ -53,6 +57,19 @@ public sealed class FreezerDb
                     name TEXT NOT NULL,
                     state INTEGER NOT NULL DEFAULT 1 CHECK (state > 0)
                 );
+
+                CREATE TABLE IF NOT EXISTS item_events (
+                    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    item_id TEXT NOT NULL REFERENCES items(id),
+                    event_type INTEGER NOT NULL CHECK (event_type > 0),
+                    from_state INTEGER NULL,
+                    to_state INTEGER NULL,
+                    note TEXT NULL,
+                    occurred_at TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_item_events_item_time
+                    ON item_events (item_id, occurred_at DESC);
                 """;
             tableCommand.ExecuteNonQuery();
         }
