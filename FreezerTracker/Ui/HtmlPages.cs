@@ -315,6 +315,29 @@ public static class HtmlPages
                 syncNameButtons();
             });
 
+            function pad2(n) {
+                return (n < 10 ? '0' : '') + n;
+            }
+
+            var timeElements = document.querySelectorAll('time.local-time[datetime]');
+            for (var t = 0; t < timeElements.length; t++) {
+                var el = timeElements[t];
+                var iso = el.getAttribute('datetime');
+                var d = iso ? new Date(iso) : null;
+                if (d && !isNaN(d.getTime())) {
+                    var hours24 = d.getHours();
+                    var period = hours24 >= 12 ? 'PM' : 'AM';
+                    var hours12 = hours24 % 12 || 12;
+                    el.textContent =
+                        pad2(d.getMonth() + 1) + '-' +
+                        pad2(d.getDate()) + '-' +
+                        d.getFullYear() + ' ' +
+                        hours12 + ':' +
+                        pad2(d.getMinutes()) + ' ' +
+                        period;
+                }
+            }
+
             syncNameButtons();
         })();
         </script>
@@ -500,20 +523,23 @@ public static class HtmlPages
         sb.AppendLine("""    <div class="item-dates">""");
         if (showDateAdded)
         {
-            var formattedAdded = FormatLocalTimestamp(timestamps.DateAdded!.Value);
-            sb.AppendLine($"""      <p class="item-date"><span class="item-date-label">Date Added:</span> {WebUtility.HtmlEncode(formattedAdded)}</p>""");
+            sb.AppendLine($"""      <p class="item-date"><span class="item-date-label">Date Added:</span> {RenderTimeElement(timestamps.DateAdded!.Value)}</p>""");
         }
         if (showDateRemoved)
         {
-            var formattedRemoved = FormatLocalTimestamp(timestamps.DateRemoved!.Value);
-            sb.AppendLine($"""      <p class="item-date"><span class="item-date-label">Date Removed:</span> {WebUtility.HtmlEncode(formattedRemoved)}</p>""");
+            sb.AppendLine($"""      <p class="item-date"><span class="item-date-label">Date Removed:</span> {RenderTimeElement(timestamps.DateRemoved!.Value)}</p>""");
         }
         sb.Append("    </div>");
         return sb.ToString();
     }
 
-    private static string FormatLocalTimestamp(DateTimeOffset timestamp) =>
-        timestamp.ToLocalTime().ToString("MM-dd-yyyy HH:mm", CultureInfo.InvariantCulture);
+    private static string RenderTimeElement(DateTimeOffset timestamp)
+    {
+        var utc = timestamp.ToUniversalTime();
+        var isoUtc = WebUtility.HtmlEncode(utc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
+        var fallback = WebUtility.HtmlEncode(utc.ToString("MM-dd-yyyy h:mm tt 'UTC'", CultureInfo.InvariantCulture));
+        return $"""<time class="local-time" datetime="{isoUtc}">{fallback}</time>""";
+    }
 
     private static string RenderDocument(string title, string bodyHtml, string? script)
     {
