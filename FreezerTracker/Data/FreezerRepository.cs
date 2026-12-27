@@ -31,7 +31,7 @@ public sealed class FreezerRepository
 
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT id, name, state
+            SELECT id, name, state, quantity
             FROM items
             WHERE state = $state
             ORDER BY name COLLATE NOCASE, id;
@@ -48,7 +48,7 @@ public sealed class FreezerRepository
 
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT id, name, state
+            SELECT id, name, state, quantity
             FROM items
             ORDER BY state ASC, name COLLATE NOCASE, id;
             """;
@@ -288,7 +288,7 @@ public sealed class FreezerRepository
 
         return new ItemMutationResult(
             MutationStatus.Success,
-            new FreezerItem(id, trimmedName, ItemState.InFreezer));
+            existing with { Name = trimmedName, State = ItemState.InFreezer });
     }
 
     private static FreezerItem? GetItemCore(SqliteConnection connection, SqliteTransaction? transaction, string id)
@@ -296,7 +296,7 @@ public sealed class FreezerRepository
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            SELECT id, name, state
+            SELECT id, name, state, quantity
             FROM items
             WHERE id = $id;
             """;
@@ -311,7 +311,8 @@ public sealed class FreezerRepository
         return new FreezerItem(
             reader.GetString(0),
             reader.GetString(1),
-            (ItemState)reader.GetInt32(2));
+            (ItemState)reader.GetInt32(2),
+            reader.GetInt32(3));
     }
 
     private static void InsertEvent(
@@ -347,7 +348,8 @@ public sealed class FreezerRepository
             items.Add(new FreezerItem(
                 reader.GetString(0),
                 reader.GetString(1),
-                (ItemState)reader.GetInt32(2)));
+                (ItemState)reader.GetInt32(2),
+                reader.GetInt32(3)));
         }
 
         return items;

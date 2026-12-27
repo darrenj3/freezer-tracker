@@ -1,0 +1,25 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.13.35931.197 d17.13
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FreezerTracker", "FreezerTracker.csproj", "{330E7EED-8442-2FD5-6088-5445F467AA85}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{330E7EED-8442-2FD5-6088-5445F467AA85}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{330E7EED-8442-2FD5-6088-5445F467AA85}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{330E7EED-8442-2FD5-6088-5445F467AA85}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{330E7EED-8442-2FD5-6088-5445F467AA85}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {87AD560A-0BD7-411D-9C5B-BA4B9DEEAFCD}
+	EndGlobalSection
+EndGlobal

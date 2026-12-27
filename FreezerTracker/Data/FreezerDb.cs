@@ -55,7 +55,8 @@ public sealed class FreezerDb
                 CREATE TABLE IF NOT EXISTS items (
                     id TEXT PRIMARY KEY,
                     name TEXT NOT NULL,
-                    state INTEGER NOT NULL DEFAULT 1 CHECK (state > 0)
+                    state INTEGER NOT NULL DEFAULT 1 CHECK (state > 0),
+                    quantity INTEGER NOT NULL DEFAULT 1
                 );
 
                 CREATE TABLE IF NOT EXISTS item_events (
@@ -72,6 +73,33 @@ public sealed class FreezerDb
                     ON item_events (item_id, occurred_at DESC);
                 """;
             tableCommand.ExecuteNonQuery();
+        }
+
+        EnsureQuantityColumn(connection);
+    }
+
+    private static void EnsureQuantityColumn(SqliteConnection connection)
+    {
+        var hasQuantity = false;
+        using (var infoCommand = connection.CreateCommand())
+        {
+            infoCommand.CommandText = "PRAGMA table_info(items);";
+            using var reader = infoCommand.ExecuteReader();
+            while (reader.Read())
+            {
+                if (string.Equals(reader.GetString(1), "quantity", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasQuantity = true;
+                    break;
+                }
+            }
+        }
+
+        if (!hasQuantity)
+        {
+            using var alterCommand = connection.CreateCommand();
+            alterCommand.CommandText = "ALTER TABLE items ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1;";
+            alterCommand.ExecuteNonQuery();
         }
     }
 }
