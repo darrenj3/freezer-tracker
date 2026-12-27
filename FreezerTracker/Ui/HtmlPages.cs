@@ -10,37 +10,54 @@ public static class HtmlPages
     private const string Styles = """
         :root {
             color-scheme: light;
-            --bg: #f5f6f8;
-            --card: #ffffff;
-            --text: #111827;
-            --muted: #6b7280;
-            --border: #d1d5db;
+            --bg-top: #d9eeff;
+            --bg-mid: #edf6ff;
+            --bg-bottom: #f9fcff;
+            --card: rgba(255, 255, 255, 0.78);
+            --card-border: rgba(186, 218, 247, 0.9);
+            --card-shadow: 0 4px 16px rgba(30, 64, 120, 0.06);
+            --text: #0f2942;
+            --muted: #5b7083;
+            --border: #bfd9f2;
             --primary: #007aff;
             --primary-active: #0062cc;
-            --danger-bg: #fef2f2;
+            --danger-bg: rgba(254, 242, 242, 0.9);
             --danger-border: #fecaca;
             --danger-text: #b91c1c;
-            --neutral-bg: #e5e7eb;
-            --neutral-text: #1f2937;
-            --success-bg: #ecfdf5;
+            --neutral-bg: rgba(226, 236, 246, 0.9);
+            --neutral-text: #1e3a52;
+            --success-bg: rgba(236, 253, 245, 0.9);
             --success-border: #a7f3d0;
             --success-text: #065f46;
-            --notice-bg: #f3f4f6;
-            --notice-border: #d1d5db;
-            --notice-text: #374151;
+            --notice-bg: rgba(235, 245, 255, 0.82);
+            --notice-border: rgba(186, 218, 247, 0.95);
+            --notice-text: #2c4a66;
         }
         * {
             box-sizing: border-box;
         }
+        html {
+            min-height: 100%;
+            background-color: var(--bg-top);
+        }
         html, body {
             margin: 0;
             padding: 0;
-            background: var(--bg);
             color: var(--text);
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
             -webkit-text-size-adjust: 100%;
         }
         body {
+            min-height: 100vh;
+            min-height: 100dvh;
+            background-color: var(--bg-mid);
+            background-image:
+                url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%233b82c4' stroke-opacity='0.11' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(32,32)'%3E%3Cpath d='M0 -14 V14 M-3.5 -10 L0 -6.5 L3.5 -10 M-3.5 10 L0 6.5 L3.5 10'/%3E%3Cpath transform='rotate(60)' d='M0 -14 V14 M-3.5 -10 L0 -6.5 L3.5 -10 M-3.5 10 L0 6.5 L3.5 10'/%3E%3Cpath transform='rotate(120)' d='M0 -14 V14 M-3.5 -10 L0 -6.5 L3.5 -10 M-3.5 10 L0 6.5 L3.5 10'/%3E%3C/g%3E%3Cg transform='translate(92,92) scale(0.68)'%3E%3Cpath d='M0 -14 V14 M-3.5 -10 L0 -6.5 L3.5 -10 M-3.5 10 L0 6.5 L3.5 10'/%3E%3Cpath transform='rotate(60)' d='M0 -14 V14 M-3.5 -10 L0 -6.5 L3.5 -10 M-3.5 10 L0 6.5 L3.5 10'/%3E%3Cpath transform='rotate(120)' d='M0 -14 V14 M-3.5 -10 L0 -6.5 L3.5 -10 M-3.5 10 L0 6.5 L3.5 10'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E"),
+                radial-gradient(circle at 15% 0%, rgba(147, 207, 255, 0.35), transparent 52%),
+                radial-gradient(circle at 90% 18%, rgba(186, 224, 255, 0.32), transparent 48%),
+                linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 45%, var(--bg-bottom) 100%);
+            background-size: 120px 120px, auto, auto, auto;
+            background-repeat: repeat, no-repeat, no-repeat, no-repeat;
             padding:
                 max(20px, env(safe-area-inset-top))
                 max(16px, env(safe-area-inset-right))
@@ -71,15 +88,19 @@ public static class HtmlPages
             font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
             font-size: 14px;
             color: var(--text);
-            background: #e5e7eb;
+            background: rgba(255, 255, 255, 0.72);
+            border: 1px solid var(--card-border);
             padding: 2px 6px;
             border-radius: 6px;
         }
         .card {
             background: var(--card);
-            border: 1px solid var(--border);
-            border-radius: 14px;
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
             padding: 16px;
+            box-shadow: var(--card-shadow);
+            -webkit-backdrop-filter: blur(12px);
+            backdrop-filter: blur(12px);
         }
         .banner {
             padding: 12px 14px;
@@ -88,6 +109,8 @@ public static class HtmlPages
             font-size: 15px;
             line-height: 1.4;
             word-break: break-word;
+            -webkit-backdrop-filter: blur(10px);
+            backdrop-filter: blur(10px);
         }
         .banner-success {
             background: var(--success-bg);
@@ -211,14 +234,18 @@ public static class HtmlPages
             min-height: 52px;
             padding: 12px 14px;
             background: var(--card);
-            border: 1px solid var(--border);
-            border-radius: 12px;
+            border: 1px solid var(--card-border);
+            border-radius: 14px;
+            box-shadow: var(--card-shadow);
+            -webkit-backdrop-filter: blur(12px);
+            backdrop-filter: blur(12px);
             color: var(--text);
             text-decoration: none;
         }
         .item-link-removed {
-            background: #e5e7eb;
-            border-color: #d1d5db;
+            background: rgba(226, 232, 240, 0.78);
+            border-color: rgba(203, 213, 225, 0.9);
+            box-shadow: none;
             color: var(--muted);
         }
         .item-link-removed .item-name,
@@ -550,6 +577,7 @@ public static class HtmlPages
             <head>
               <meta charset="utf-8" />
               <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+              <meta name="theme-color" content="#d9eeff" />
               <title>{{encodedTitle}}</title>
               <style>
             {{Styles}}
