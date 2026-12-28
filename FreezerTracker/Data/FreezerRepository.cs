@@ -15,6 +15,14 @@ public sealed record ItemMutationResult(MutationStatus Status, FreezerItem? Item
 
 public sealed record ItemTimestamps(DateTimeOffset? DateAdded, DateTimeOffset? DateRemoved);
 
+public sealed record ItemEventRecord(
+    long EventId,
+    ItemEventType EventType,
+    DateTimeOffset? OccurredAt,
+    int? Quantity,
+    int? Delta,
+    string? Note);
+
 public sealed class FreezerRepository
 {
     private readonly FreezerDb _db;
@@ -93,6 +101,73 @@ public sealed class FreezerRepository
         }
 
         return new ItemTimestamps(dateAdded, dateRemoved);
+    }
+
+    public IReadOnlyList<ItemEventRecord> GetItemEvents(string id)
+    {
+        using var connection = _db.CreateConnection();
+        connection.Open();
+
+        var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var infoCommand = connection.CreateCommand())
+        {
+            infoCommand.CommandText = "PRAGMA table_info(item_events);";
+            using var infoReader = infoCommand.ExecuteReader();
+            while (infoReader.Read())
+            {
+                columns.Add(infoReader.GetString(1));
+            }
+        }
+
+        var idColumn = columns.Contains("event_id") ? "event_id" : "id";
+        var timeColumn = columns.Contains("occurred_at") ? "occurred_at" : "created_at";
+        var qtyExpr = columns.Contains("quantity_after")
+            ? "quantity_after"
+            : columns.Contains("quantity")
+                ? "quantity"
+                : "NULL";
+        var deltaExpr = columns.Contains("delta") ? "delta" : "NULL";
+        var noteExpr = columns.Contains("note") ? "note" : "NULL";
+
+        var events = new List<ItemEventRecord>();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = $"""
+                SELECT {idColumn}, event_type, {timeColumn}, {qtyExpr}, {deltaExpr}, {noteExpr}
+                FROM item_events
+                WHERE item_id = $id
+                ORDER BY {timeColumn} DESC, {idColumn} DESC;
+                """;
+            command.Parameters.AddWithValue("$id", id);
+
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                var eventId = reader.GetInt64(0);
+                var eventType = (ItemEventType)reader.GetInt32(1);
+                var occurredAt = reader.IsDBNull(2) ? null : ParseUtcTimestamp(reader.GetString(2));
+                int? quantity = reader.IsDBNull(3) ? null : reader.GetInt32(3);
+                int? delta = reader.IsDBNull(4) ? null : reader.GetInt32(4);
+                var note = reader.IsDBNull(5) ? null : reader.GetString(5);
+
+                events.Add(new ItemEventRecord(eventId, eventType, occurredAt, quantity, delta, note));
+            }
+        }
+
+        // Derive quantity delta from the immediately preceding (older) event when no explicit delta column exists.
+        for (var i = 0; i + 1 < events.Count; i++)
+        {
+            var current = events[i];
+            if (current.Delta is null &&
+                current.Quantity is int currQty &&
+                current.EventType is ItemEventType.Updated or ItemEventType.Reused &&
+                events[i + 1].Quantity is int prevQty)
+            {
+                events[i] = current with { Delta = currQty - prevQty };
+            }
+        }
+
+        return events;
     }
 
     public FreezerItem? GetItem(string id)

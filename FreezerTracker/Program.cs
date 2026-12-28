@@ -23,9 +23,7 @@ app.MapGet("/", (HttpRequest request, FreezerRepository repo) =>
 app.MapGet("/i/{id}", (string id, FreezerRepository repo) =>
 {
     var item = repo.GetItem(id);
-    var timestamps = item is not null ? repo.GetItemTimestamps(id) : null;
-    var html = HtmlPages.RenderItemPage(id, item, timestamps);
-    return HtmlResult(html);
+    return RenderItemResponse(id, item, repo);
 });
 
 app.MapPost("/i/{id}/add", async (string id, HttpRequest request, FreezerRepository repo) =>
@@ -37,42 +35,37 @@ app.MapPost("/i/{id}/add", async (string id, HttpRequest request, FreezerReposit
 
     if (string.IsNullOrWhiteSpace(trimmedName))
     {
-        var current = repo.GetItem(id);
-        var timestamps = current is not null ? repo.GetItemTimestamps(id) : null;
-        var html = HtmlPages.RenderItemPage(
+        return RenderItemResponse(
             id,
-            current,
-            timestamps,
+            repo.GetItem(id),
+            repo,
             nameOverride: rawName,
             quantityOverride: rawQuantity,
-            errorMessage: "Please enter a name.");
-        return HtmlResult(html, StatusCodes.Status400BadRequest);
+            errorMessage: "Please enter a name.",
+            statusCode: StatusCodes.Status400BadRequest);
     }
 
     if (!quantityValid)
     {
-        var current = repo.GetItem(id);
-        var timestamps = current is not null ? repo.GetItemTimestamps(id) : null;
-        var html = HtmlPages.RenderItemPage(
+        return RenderItemResponse(
             id,
-            current,
-            timestamps,
+            repo.GetItem(id),
+            repo,
             nameOverride: rawName,
             quantityOverride: rawQuantity,
-            errorMessage: "Please enter a whole number 0 or greater for quantity.");
-        return HtmlResult(html, StatusCodes.Status400BadRequest);
+            errorMessage: "Please enter a whole number 0 or greater for quantity.",
+            statusCode: StatusCodes.Status400BadRequest);
     }
 
     var result = repo.AddItem(id, trimmedName, quantity);
     if (result.Status == MutationStatus.AlreadyExists)
     {
-        var timestamps = repo.GetItemTimestamps(id);
-        var html = HtmlPages.RenderItemPage(
+        return RenderItemResponse(
             id,
             result.Item,
-            timestamps,
-            errorMessage: "This item already exists.");
-        return HtmlResult(html, StatusCodes.Status409Conflict);
+            repo,
+            errorMessage: "This item already exists.",
+            statusCode: StatusCodes.Status409Conflict);
     }
 
     return SeeOtherHome($"Added {trimmedName}");
@@ -87,53 +80,49 @@ app.MapPost("/i/{id}/update", async (string id, HttpRequest request, FreezerRepo
 
     if (string.IsNullOrWhiteSpace(trimmedName))
     {
-        var current = repo.GetItem(id);
-        var timestamps = current is not null ? repo.GetItemTimestamps(id) : null;
-        var html = HtmlPages.RenderItemPage(
+        return RenderItemResponse(
             id,
-            current,
-            timestamps,
+            repo.GetItem(id),
+            repo,
             nameOverride: rawName,
             quantityOverride: rawQuantity,
-            errorMessage: "Please enter a name.");
-        return HtmlResult(html, StatusCodes.Status400BadRequest);
+            errorMessage: "Please enter a name.",
+            statusCode: StatusCodes.Status400BadRequest);
     }
 
     if (!quantityValid)
     {
-        var current = repo.GetItem(id);
-        var timestamps = current is not null ? repo.GetItemTimestamps(id) : null;
-        var html = HtmlPages.RenderItemPage(
+        return RenderItemResponse(
             id,
-            current,
-            timestamps,
+            repo.GetItem(id),
+            repo,
             nameOverride: rawName,
             quantityOverride: rawQuantity,
-            errorMessage: "Please enter a whole number 0 or greater for quantity.");
-        return HtmlResult(html, StatusCodes.Status400BadRequest);
+            errorMessage: "Please enter a whole number 0 or greater for quantity.",
+            statusCode: StatusCodes.Status400BadRequest);
     }
 
     var result = repo.UpdateItem(id, trimmedName, quantity);
     if (result.Status == MutationStatus.NotFound)
     {
-        var html = HtmlPages.RenderItemPage(
+        return RenderItemResponse(
             id,
             null,
+            repo,
             nameOverride: rawName,
             quantityOverride: rawQuantity,
-            errorMessage: "Item not found.");
-        return HtmlResult(html, StatusCodes.Status404NotFound);
+            errorMessage: "Item not found.",
+            statusCode: StatusCodes.Status404NotFound);
     }
 
     if (result.Status == MutationStatus.InvalidState)
     {
-        var timestamps = repo.GetItemTimestamps(id);
-        var html = HtmlPages.RenderItemPage(
+        return RenderItemResponse(
             id,
             result.Item,
-            timestamps,
-            errorMessage: "Only items currently in the freezer can be updated.");
-        return HtmlResult(html, StatusCodes.Status409Conflict);
+            repo,
+            errorMessage: "Only items currently in the freezer can be updated.",
+            statusCode: StatusCodes.Status409Conflict);
     }
 
     return SeeOtherHome($"Updated {trimmedName}");
@@ -144,19 +133,22 @@ app.MapPost("/i/{id}/remove", (string id, FreezerRepository repo) =>
     var result = repo.RemoveItem(id);
     if (result.Status == MutationStatus.NotFound)
     {
-        var html = HtmlPages.RenderItemPage(id, null, errorMessage: "Item not found.");
-        return HtmlResult(html, StatusCodes.Status404NotFound);
+        return RenderItemResponse(
+            id,
+            null,
+            repo,
+            errorMessage: "Item not found.",
+            statusCode: StatusCodes.Status404NotFound);
     }
 
     if (result.Status == MutationStatus.InvalidState)
     {
-        var timestamps = repo.GetItemTimestamps(id);
-        var html = HtmlPages.RenderItemPage(
+        return RenderItemResponse(
             id,
             result.Item,
-            timestamps,
-            errorMessage: "This item is already removed from the freezer.");
-        return HtmlResult(html, StatusCodes.Status409Conflict);
+            repo,
+            errorMessage: "This item is already removed from the freezer.",
+            statusCode: StatusCodes.Status409Conflict);
     }
 
     return SeeOtherHome($"Removed {result.Item!.Name}");
@@ -171,59 +163,77 @@ app.MapPost("/i/{id}/readd", async (string id, HttpRequest request, FreezerRepos
 
     if (string.IsNullOrWhiteSpace(trimmedName))
     {
-        var current = repo.GetItem(id);
-        var timestamps = current is not null ? repo.GetItemTimestamps(id) : null;
-        var html = HtmlPages.RenderItemPage(
+        return RenderItemResponse(
             id,
-            current,
-            timestamps,
+            repo.GetItem(id),
+            repo,
             nameOverride: rawName,
             quantityOverride: rawQuantity,
-            errorMessage: "Please enter a name.");
-        return HtmlResult(html, StatusCodes.Status400BadRequest);
+            errorMessage: "Please enter a name.",
+            statusCode: StatusCodes.Status400BadRequest);
     }
 
     if (!quantityValid)
     {
-        var current = repo.GetItem(id);
-        var timestamps = current is not null ? repo.GetItemTimestamps(id) : null;
-        var html = HtmlPages.RenderItemPage(
+        return RenderItemResponse(
             id,
-            current,
-            timestamps,
+            repo.GetItem(id),
+            repo,
             nameOverride: rawName,
             quantityOverride: rawQuantity,
-            errorMessage: "Please enter a whole number 0 or greater for quantity.");
-        return HtmlResult(html, StatusCodes.Status400BadRequest);
+            errorMessage: "Please enter a whole number 0 or greater for quantity.",
+            statusCode: StatusCodes.Status400BadRequest);
     }
 
     var result = repo.ReaddItem(id, trimmedName, quantity);
     if (result.Status == MutationStatus.NotFound)
     {
-        var html = HtmlPages.RenderItemPage(
+        return RenderItemResponse(
             id,
             null,
+            repo,
             nameOverride: rawName,
             quantityOverride: rawQuantity,
-            errorMessage: "Item not found.");
-        return HtmlResult(html, StatusCodes.Status404NotFound);
+            errorMessage: "Item not found.",
+            statusCode: StatusCodes.Status404NotFound);
     }
 
     if (result.Status == MutationStatus.InvalidState)
     {
-        var timestamps = repo.GetItemTimestamps(id);
-        var html = HtmlPages.RenderItemPage(
+        return RenderItemResponse(
             id,
             result.Item,
-            timestamps,
-            errorMessage: "This item is already in the freezer.");
-        return HtmlResult(html, StatusCodes.Status409Conflict);
+            repo,
+            errorMessage: "This item is already in the freezer.",
+            statusCode: StatusCodes.Status409Conflict);
     }
 
     return SeeOtherHome($"Re-added {trimmedName}");
 });
 
 app.Run();
+
+static IResult RenderItemResponse(
+    string id,
+    FreezerItem? item,
+    FreezerRepository repo,
+    string? nameOverride = null,
+    string? quantityOverride = null,
+    string? errorMessage = null,
+    int statusCode = StatusCodes.Status200OK)
+{
+    var timestamps = item is not null ? repo.GetItemTimestamps(id) : null;
+    var events = repo.GetItemEvents(id);
+    var html = HtmlPages.RenderItemPage(
+        id,
+        item,
+        timestamps,
+        nameOverride: nameOverride,
+        quantityOverride: quantityOverride,
+        errorMessage: errorMessage,
+        events: events);
+    return HtmlResult(html, statusCode);
+}
 
 static bool TryParseQuantity(IFormCollection form, out int quantity, out string rawQuantity)
 {

@@ -340,6 +340,115 @@ public static class HtmlPages
         .toggle-link:active {
             text-decoration: underline;
         }
+        .history-section {
+            margin-top: 16px;
+        }
+        .history-toggle {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-height: 44px;
+            padding: 8px 14px;
+            font-size: 15px;
+            font-weight: 500;
+            color: var(--primary);
+            cursor: pointer;
+            list-style: none;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .history-toggle::-webkit-details-marker {
+            display: none;
+        }
+        .history-toggle::after {
+            content: "";
+            display: inline-block;
+            width: 7px;
+            height: 7px;
+            border-right: 2px solid currentColor;
+            border-bottom: 2px solid currentColor;
+            transform: rotate(45deg);
+            margin-top: -3px;
+            transition: transform 0.15s ease;
+        }
+        .history-section[open] > .history-toggle::after {
+            transform: rotate(-135deg);
+            margin-top: 3px;
+        }
+        .history-toggle:hover,
+        .history-toggle:active {
+            text-decoration: underline;
+        }
+        .history-body {
+            margin-top: 8px;
+        }
+        .history-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .history-row {
+            padding: 10px 12px;
+            background: rgba(255, 255, 255, 0.72);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+        }
+        .history-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .history-badges {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .history-type {
+            display: inline-block;
+            font-size: 12px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: var(--notice-bg);
+            border: 1px solid var(--notice-border);
+            color: var(--text);
+        }
+        .history-type-added,
+        .history-type-reused {
+            background: var(--success-bg);
+            border-color: var(--success-border);
+            color: var(--success-text);
+        }
+        .history-type-removed {
+            background: var(--danger-bg);
+            border-color: var(--danger-border);
+            color: var(--danger-text);
+        }
+        .history-qty {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text);
+            font-variant-numeric: tabular-nums;
+        }
+        .history-time {
+            font-size: 12px;
+            color: var(--muted);
+            font-variant-numeric: tabular-nums;
+        }
+        .history-note {
+            margin: 6px 0 0 0;
+            font-size: 13px;
+            line-height: 1.4;
+            color: var(--notice-text);
+            word-break: break-word;
+        }
         """;
 
     private const string ItemScript = """
@@ -540,7 +649,8 @@ public static class HtmlPages
         ItemTimestamps? timestamps = null,
         string? nameOverride = null,
         string? quantityOverride = null,
-        string? errorMessage = null)
+        string? errorMessage = null,
+        IReadOnlyList<ItemEventRecord>? events = null)
     {
         var encodedId = WebUtility.HtmlEncode(id);
         var escapedId = Uri.EscapeDataString(id);
@@ -549,6 +659,7 @@ public static class HtmlPages
         var inputQuantityValue = WebUtility.HtmlEncode(quantityOverride ?? defaultQuantity);
         var quantityFieldHtml = RenderQuantityField(inputQuantityValue);
         var datesHtml = RenderTimestampsBlock(existingItem, timestamps);
+        var historyHtml = RenderHistorySection(events);
 
         var body = new StringBuilder();
         body.AppendLine("<header>");
@@ -633,8 +744,120 @@ public static class HtmlPages
             </div>
             """);
 
+        body.AppendLine(historyHtml);
+
         var title = $"Item {id} - Freezer Tracker";
         return RenderDocument(title, body.ToString(), ItemScript);
+    }
+
+    private static string RenderHistorySection(IReadOnlyList<ItemEventRecord>? events)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("""<details class="history-section">""");
+        sb.AppendLine("""  <summary class="history-toggle">View history</summary>""");
+        sb.AppendLine("""  <div class="history-body card">""");
+
+        if (events is null || events.Count == 0)
+        {
+            sb.AppendLine("""    <p class="empty">No history recorded for this item yet.</p>""");
+        }
+        else
+        {
+            sb.AppendLine("""    <ul class="history-list">""");
+            foreach (var ev in events)
+            {
+                var (typeLabel, typeCss) = FormatEventType(ev.EventType);
+                var qtySummary = FormatEventQuantity(ev);
+                var displayNote = CleanEventNote(ev.Note, hasQtyDisplay: qtySummary is not null);
+                var timeHtml = ev.OccurredAt.HasValue
+                    ? RenderTimeElement(ev.OccurredAt.Value)
+                    : "Unknown time";
+
+                sb.AppendLine("""      <li class="history-row">""");
+                sb.AppendLine("""        <div class="history-top">""");
+                sb.AppendLine("""          <span class="history-badges">""");
+                sb.AppendLine($"""            <span class="history-type {typeCss}">{WebUtility.HtmlEncode(typeLabel)}</span>""");
+                if (qtySummary is not null)
+                {
+                    sb.AppendLine($"""            <span class="history-qty">{qtySummary}</span>""");
+                }
+                sb.AppendLine("""          </span>""");
+                sb.AppendLine($"""          <span class="history-time">{timeHtml}</span>""");
+                sb.AppendLine("""        </div>""");
+
+                if (!string.IsNullOrWhiteSpace(displayNote))
+                {
+                    sb.AppendLine($"""        <p class="history-note">{WebUtility.HtmlEncode(displayNote)}</p>""");
+                }
+
+                sb.AppendLine("""      </li>""");
+            }
+            sb.AppendLine("""    </ul>""");
+        }
+
+        sb.AppendLine("""  </div>""");
+        sb.Append("""</details>""");
+        return sb.ToString();
+    }
+
+    private static (string Label, string CssClass) FormatEventType(ItemEventType eventType) => eventType switch
+    {
+        ItemEventType.Added => ("Added", "history-type-added"),
+        ItemEventType.Removed => ("Removed", "history-type-removed"),
+        ItemEventType.Updated => ("Updated", "history-type-updated"),
+        ItemEventType.Reused => ("Re-added", "history-type-reused"),
+        _ => (eventType.ToString(), "history-type-updated")
+    };
+
+    private static string? FormatEventQuantity(ItemEventRecord ev)
+    {
+        if (ev.Quantity is null && ev.Delta is null)
+        {
+            return null;
+        }
+
+        if (ev.Quantity is int qty && ev.Delta is int delta && delta != 0)
+        {
+            var deltaText = delta > 0
+                ? $"+{delta.ToString(CultureInfo.InvariantCulture)}"
+                : $"&minus;{Math.Abs(delta).ToString(CultureInfo.InvariantCulture)}";
+            return $"Qty: {qty.ToString(CultureInfo.InvariantCulture)} ({deltaText})";
+        }
+
+        if (ev.Quantity is int onlyQty)
+        {
+            return $"Qty: {onlyQty.ToString(CultureInfo.InvariantCulture)}";
+        }
+
+        var d = ev.Delta!.Value;
+        var sign = d > 0 ? "+" : d < 0 ? "&minus;" : "";
+        return $"Qty: {sign}{Math.Abs(d).ToString(CultureInfo.InvariantCulture)}";
+    }
+
+    private static string? CleanEventNote(string? note, bool hasQtyDisplay)
+    {
+        if (string.IsNullOrWhiteSpace(note))
+        {
+            return null;
+        }
+
+        if (!hasQtyDisplay)
+        {
+            return note;
+        }
+
+        // Avoid repeating "qty: X -> Y" when the badge already shows "Qty: Y (±Δ)".
+        var parts = note.Split("; ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var kept = new List<string>(parts.Length);
+        foreach (var part in parts)
+        {
+            if (!part.StartsWith("qty:", StringComparison.OrdinalIgnoreCase))
+            {
+                kept.Add(part);
+            }
+        }
+
+        return kept.Count == 0 ? null : string.Join("; ", kept);
     }
 
     private static string RenderQuantityField(string encodedValue) => $"""
