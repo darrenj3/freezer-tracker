@@ -153,7 +153,8 @@ public static class HtmlPages
             font-size: 15px;
             font-weight: 600;
         }
-        input[type="text"] {
+        input[type="text"],
+        input[type="number"] {
             width: 100%;
             min-height: 48px;
             padding: 12px 14px;
@@ -166,10 +167,49 @@ public static class HtmlPages
             -webkit-appearance: none;
             appearance: none;
         }
-        input[type="text"]:focus {
+        input[type="text"]:focus,
+        input[type="number"]:focus {
             outline: 2px solid var(--primary);
             outline-offset: 1px;
             border-color: var(--primary);
+        }
+        .qty-control {
+            display: flex;
+            align-items: stretch;
+            gap: 8px;
+        }
+        .qty-control input[type="number"] {
+            flex: 1;
+            min-width: 0;
+            text-align: center;
+            font-variant-numeric: tabular-nums;
+            -webkit-appearance: auto;
+            appearance: auto;
+        }
+        .qty-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 48px;
+            min-height: 48px;
+            padding: 0 12px;
+            font-size: 22px;
+            font-weight: 600;
+            line-height: 1;
+            color: var(--text);
+            background: #ffffff;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            cursor: pointer;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .qty-btn:active:not(:disabled) {
+            background: var(--neutral-bg);
+        }
+        .qty-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
         }
         .actions {
             display: flex;
@@ -249,13 +289,25 @@ public static class HtmlPages
             color: var(--muted);
         }
         .item-link-removed .item-name,
-        .item-link-removed .item-meta {
+        .item-link-removed .item-meta,
+        .item-link-removed .item-qty {
             color: var(--muted);
         }
         .item-name {
             font-size: 17px;
             font-weight: 600;
             word-break: break-word;
+        }
+        .item-qty {
+            font-size: 13px;
+            font-weight: 600;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: var(--notice-bg);
+            border: 1px solid var(--notice-border);
+            color: var(--text);
+            font-variant-numeric: tabular-nums;
+            flex-shrink: 0;
         }
         .item-meta {
             font-size: 13px;
@@ -294,10 +346,57 @@ public static class HtmlPages
         <script>
         (function () {
             var nameInput = document.getElementById('item-name');
+            var qtyInput = document.getElementById('item-quantity');
+            var qtyDecBtn = document.getElementById('qty-dec');
+            var qtyIncBtn = document.getElementById('qty-inc');
             var nameButtons = Array.prototype.slice.call(document.querySelectorAll('button[data-requires-name="true"]'));
             var submitButtons = Array.prototype.slice.call(document.querySelectorAll('button[type="submit"]'));
             var forms = Array.prototype.slice.call(document.querySelectorAll('form'));
             var submitting = false;
+
+            function parseQty() {
+                if (!qtyInput) {
+                    return 0;
+                }
+                var parsed = parseInt(qtyInput.value, 10);
+                return isNaN(parsed) ? 0 : Math.max(0, parsed);
+            }
+
+            function syncQtyButtons() {
+                if (!qtyInput || !qtyDecBtn) {
+                    return;
+                }
+                qtyDecBtn.disabled = submitting || parseQty() <= 0;
+                if (qtyIncBtn) {
+                    qtyIncBtn.disabled = submitting;
+                }
+            }
+
+            function stepQty(delta) {
+                if (!qtyInput || submitting) {
+                    return;
+                }
+                var next = Math.max(0, parseQty() + delta);
+                qtyInput.value = String(next);
+                syncQtyButtons();
+            }
+
+            if (qtyDecBtn) {
+                qtyDecBtn.addEventListener('click', function () { stepQty(-1); });
+            }
+            if (qtyIncBtn) {
+                qtyIncBtn.addEventListener('click', function () { stepQty(1); });
+            }
+            if (qtyInput) {
+                qtyInput.addEventListener('input', syncQtyButtons);
+                qtyInput.addEventListener('change', function () {
+                    var parsed = parseInt(qtyInput.value, 10);
+                    if (!isNaN(parsed) && parsed < 0) {
+                        qtyInput.value = '0';
+                    }
+                    syncQtyButtons();
+                });
+            }
 
             function syncNameButtons() {
                 if (submitting) {
@@ -330,6 +429,7 @@ public static class HtmlPages
                         for (var j = 0; j < submitButtons.length; j++) {
                             submitButtons[j].disabled = true;
                         }
+                        syncQtyButtons();
                     });
                 })(forms[i]);
             }
@@ -340,6 +440,7 @@ public static class HtmlPages
                     submitButtons[j].disabled = false;
                 }
                 syncNameButtons();
+                syncQtyButtons();
             });
 
             function pad2(n) {
@@ -366,6 +467,7 @@ public static class HtmlPages
             }
 
             syncNameButtons();
+            syncQtyButtons();
         })();
         </script>
         """;
@@ -404,7 +506,6 @@ public static class HtmlPages
             {
                 var href = WebUtility.HtmlEncode($"/i/{Uri.EscapeDataString(item.Id)}");
                 var encodedName = WebUtility.HtmlEncode(item.Name);
-                var encodedId = WebUtility.HtmlEncode(item.Id);
                 var linkClass = item.State == ItemState.Removed
                     ? "item-link item-link-removed"
                     : "item-link";
@@ -412,7 +513,7 @@ public static class HtmlPages
                       <li>
                         <a class="{linkClass}" href="{href}">
                           <span class="item-name">{encodedName}</span>
-                          <span class="item-meta">{encodedId}</span>
+                          <span class="item-qty">&times;{item.Quantity}</span>
                         </a>
                       </li>
                     """);
@@ -438,11 +539,15 @@ public static class HtmlPages
         FreezerItem? existingItem,
         ItemTimestamps? timestamps = null,
         string? nameOverride = null,
+        string? quantityOverride = null,
         string? errorMessage = null)
     {
         var encodedId = WebUtility.HtmlEncode(id);
         var escapedId = Uri.EscapeDataString(id);
         var inputNameValue = WebUtility.HtmlEncode(nameOverride ?? existingItem?.Name ?? string.Empty);
+        var defaultQuantity = (existingItem?.Quantity ?? 1).ToString(CultureInfo.InvariantCulture);
+        var inputQuantityValue = WebUtility.HtmlEncode(quantityOverride ?? defaultQuantity);
+        var quantityFieldHtml = RenderQuantityField(inputQuantityValue);
         var datesHtml = RenderTimestampsBlock(existingItem, timestamps);
 
         var body = new StringBuilder();
@@ -473,6 +578,7 @@ public static class HtmlPages
                       <label for="item-name">Name</label>
                       <input id="item-name" name="name" type="text" value="{inputNameValue}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" />
                     </div>
+                {quantityFieldHtml}
                     <div class="actions">
                       <button type="submit" class="btn btn-primary" data-requires-name="true">Add</button>
                     </div>
@@ -489,6 +595,7 @@ public static class HtmlPages
                       <label for="item-name">Name</label>
                       <input id="item-name" name="name" type="text" value="{inputNameValue}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" />
                     </div>
+                {quantityFieldHtml}
                 {datesHtml}
                     <div class="actions">
                       <button type="submit" class="btn btn-primary" data-requires-name="true">Update</button>
@@ -510,6 +617,7 @@ public static class HtmlPages
                       <label for="item-name">Name</label>
                       <input id="item-name" name="name" type="text" value="{inputNameValue}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" />
                     </div>
+                {quantityFieldHtml}
                 {datesHtml}
                     <div class="actions">
                       <button type="submit" class="btn btn-primary" data-requires-name="true">Re-add</button>
@@ -528,6 +636,17 @@ public static class HtmlPages
         var title = $"Item {id} - Freezer Tracker";
         return RenderDocument(title, body.ToString(), ItemScript);
     }
+
+    private static string RenderQuantityField(string encodedValue) => $"""
+            <div class="field">
+              <label for="item-quantity">Quantity</label>
+              <div class="qty-control">
+                <button type="button" class="qty-btn" id="qty-dec" aria-label="Decrease quantity">&minus;</button>
+                <input id="item-quantity" name="quantity" type="number" min="0" step="1" inputmode="numeric" value="{encodedValue}" />
+                <button type="button" class="qty-btn" id="qty-inc" aria-label="Increase quantity">+</button>
+              </div>
+            </div>
+        """;
 
     private static string RenderTimestampsBlock(FreezerItem? existingItem, ItemTimestamps? timestamps)
     {

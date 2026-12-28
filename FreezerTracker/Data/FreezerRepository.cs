@@ -103,8 +103,10 @@ public sealed class FreezerRepository
         return GetItemCore(connection, transaction: null, id);
     }
 
-    public ItemMutationResult AddItem(string id, string trimmedName)
+    public ItemMutationResult AddItem(string id, string trimmedName, int quantity = 1)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(quantity);
+
         using var connection = _db.CreateConnection();
         connection.Open();
         using var transaction = connection.BeginTransaction();
@@ -119,12 +121,13 @@ public sealed class FreezerRepository
         {
             insertItem.Transaction = transaction;
             insertItem.CommandText = """
-                INSERT INTO items (id, name, state)
-                VALUES ($id, $name, $state);
+                INSERT INTO items (id, name, state, quantity)
+                VALUES ($id, $name, $state, $quantity);
                 """;
             insertItem.Parameters.AddWithValue("$id", id);
             insertItem.Parameters.AddWithValue("$name", trimmedName);
             insertItem.Parameters.AddWithValue("$state", (int)ItemState.InFreezer);
+            insertItem.Parameters.AddWithValue("$quantity", quantity);
             insertItem.ExecuteNonQuery();
         }
 
@@ -135,17 +138,20 @@ public sealed class FreezerRepository
             ItemEventType.Added,
             fromState: null,
             toState: ItemState.InFreezer,
+            quantity: quantity,
             note: null);
 
         transaction.Commit();
 
         return new ItemMutationResult(
             MutationStatus.Success,
-            new FreezerItem(id, trimmedName, ItemState.InFreezer));
+            new FreezerItem(id, trimmedName, ItemState.InFreezer, quantity));
     }
 
-    public ItemMutationResult UpdateItem(string id, string trimmedName)
+    public ItemMutationResult UpdateItem(string id, string trimmedName, int quantity)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(quantity);
+
         using var connection = _db.CreateConnection();
         connection.Open();
         using var transaction = connection.BeginTransaction();
@@ -166,17 +172,16 @@ public sealed class FreezerRepository
             updateItem.Transaction = transaction;
             updateItem.CommandText = """
                 UPDATE items
-                SET name = $name
+                SET name = $name, quantity = $quantity
                 WHERE id = $id;
                 """;
             updateItem.Parameters.AddWithValue("$name", trimmedName);
+            updateItem.Parameters.AddWithValue("$quantity", quantity);
             updateItem.Parameters.AddWithValue("$id", id);
             updateItem.ExecuteNonQuery();
         }
 
-        var note = string.Equals(existing.Name, trimmedName, StringComparison.Ordinal)
-            ? null
-            : $"{existing.Name} -> {trimmedName}";
+        var note = BuildChangeNote(existing.Name, trimmedName, existing.Quantity, quantity);
 
         InsertEvent(
             connection,
@@ -185,13 +190,14 @@ public sealed class FreezerRepository
             ItemEventType.Updated,
             fromState: ItemState.InFreezer,
             toState: ItemState.InFreezer,
+            quantity: quantity,
             note: note);
 
         transaction.Commit();
 
         return new ItemMutationResult(
             MutationStatus.Success,
-            existing with { Name = trimmedName });
+            existing with { Name = trimmedName, Quantity = quantity });
     }
 
     public ItemMutationResult RemoveItem(string id)
@@ -231,6 +237,7 @@ public sealed class FreezerRepository
             ItemEventType.Removed,
             fromState: ItemState.InFreezer,
             toState: ItemState.Removed,
+            quantity: existing.Quantity,
             note: null);
 
         transaction.Commit();
@@ -240,8 +247,10 @@ public sealed class FreezerRepository
             existing with { State = ItemState.Removed });
     }
 
-    public ItemMutationResult ReaddItem(string id, string trimmedName)
+    public ItemMutationResult ReaddItem(string id, string trimmedName, int quantity)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(quantity);
+
         using var connection = _db.CreateConnection();
         connection.Open();
         using var transaction = connection.BeginTransaction();
@@ -262,18 +271,17 @@ public sealed class FreezerRepository
             updateItem.Transaction = transaction;
             updateItem.CommandText = """
                 UPDATE items
-                SET name = $name, state = $state
+                SET name = $name, state = $state, quantity = $quantity
                 WHERE id = $id;
                 """;
             updateItem.Parameters.AddWithValue("$name", trimmedName);
             updateItem.Parameters.AddWithValue("$state", (int)ItemState.InFreezer);
+            updateItem.Parameters.AddWithValue("$quantity", quantity);
             updateItem.Parameters.AddWithValue("$id", id);
             updateItem.ExecuteNonQuery();
         }
 
-        var note = string.Equals(existing.Name, trimmedName, StringComparison.Ordinal)
-            ? null
-            : $"{existing.Name} -> {trimmedName}";
+        var note = BuildChangeNote(existing.Name, trimmedName, existing.Quantity, quantity);
 
         InsertEvent(
             connection,
@@ -282,13 +290,14 @@ public sealed class FreezerRepository
             ItemEventType.Reused,
             fromState: ItemState.Removed,
             toState: ItemState.InFreezer,
+            quantity: quantity,
             note: note);
 
         transaction.Commit();
 
         return new ItemMutationResult(
             MutationStatus.Success,
-            existing with { Name = trimmedName, State = ItemState.InFreezer });
+            existing with { Name = trimmedName, State = ItemState.InFreezer, Quantity = quantity });
     }
 
     private static FreezerItem? GetItemCore(SqliteConnection connection, SqliteTransaction? transaction, string id)
@@ -315,6 +324,26 @@ public sealed class FreezerRepository
             reader.GetInt32(3));
     }
 
+    private static string? BuildChangeNote(string oldName, string newName, int oldQuantity, int newQuantity)
+    {
+        var nameChanged = !string.Equals(oldName, newName, StringComparison.Ordinal);
+        var quantityChanged = oldQuantity != newQuantity;
+
+        if (!nameChanged && !quantityChanged)
+        {
+            return null;
+        }
+
+        if (nameChanged && quantityChanged)
+        {
+            return $"{oldName} -> {newName}; qty: {oldQuantity} -> {newQuantity}";
+        }
+
+        return nameChanged
+            ? $"{oldName} -> {newName}"
+            : $"qty: {oldQuantity} -> {newQuantity}";
+    }
+
     private static void InsertEvent(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -322,18 +351,20 @@ public sealed class FreezerRepository
         ItemEventType eventType,
         ItemState? fromState,
         ItemState? toState,
+        int? quantity,
         string? note)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO item_events (item_id, event_type, from_state, to_state, note, occurred_at)
-            VALUES ($item_id, $event_type, $from_state, $to_state, $note, $occurred_at);
+            INSERT INTO item_events (item_id, event_type, from_state, to_state, quantity, note, occurred_at)
+            VALUES ($item_id, $event_type, $from_state, $to_state, $quantity, $note, $occurred_at);
             """;
         command.Parameters.AddWithValue("$item_id", itemId);
         command.Parameters.AddWithValue("$event_type", (int)eventType);
         command.Parameters.AddWithValue("$from_state", fromState.HasValue ? (int)fromState.Value : DBNull.Value);
         command.Parameters.AddWithValue("$to_state", toState.HasValue ? (int)toState.Value : DBNull.Value);
+        command.Parameters.AddWithValue("$quantity", quantity.HasValue ? quantity.Value : DBNull.Value);
         command.Parameters.AddWithValue("$note", (object?)note ?? DBNull.Value);
         command.Parameters.AddWithValue("$occurred_at", DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));
         command.ExecuteNonQuery();

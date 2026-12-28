@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using FreezerTracker.Data;
 using FreezerTracker.Ui;
@@ -32,16 +33,37 @@ app.MapPost("/i/{id}/add", async (string id, HttpRequest request, FreezerReposit
     var form = await request.ReadFormAsync();
     var rawName = form["name"].ToString();
     var trimmedName = rawName.Trim();
+    var quantityValid = TryParseQuantity(form, out var quantity, out var rawQuantity);
 
     if (string.IsNullOrWhiteSpace(trimmedName))
     {
         var current = repo.GetItem(id);
         var timestamps = current is not null ? repo.GetItemTimestamps(id) : null;
-        var html = HtmlPages.RenderItemPage(id, current, timestamps, nameOverride: rawName, errorMessage: "Please enter a name.");
+        var html = HtmlPages.RenderItemPage(
+            id,
+            current,
+            timestamps,
+            nameOverride: rawName,
+            quantityOverride: rawQuantity,
+            errorMessage: "Please enter a name.");
         return HtmlResult(html, StatusCodes.Status400BadRequest);
     }
 
-    var result = repo.AddItem(id, trimmedName);
+    if (!quantityValid)
+    {
+        var current = repo.GetItem(id);
+        var timestamps = current is not null ? repo.GetItemTimestamps(id) : null;
+        var html = HtmlPages.RenderItemPage(
+            id,
+            current,
+            timestamps,
+            nameOverride: rawName,
+            quantityOverride: rawQuantity,
+            errorMessage: "Please enter a whole number 0 or greater for quantity.");
+        return HtmlResult(html, StatusCodes.Status400BadRequest);
+    }
+
+    var result = repo.AddItem(id, trimmedName, quantity);
     if (result.Status == MutationStatus.AlreadyExists)
     {
         var timestamps = repo.GetItemTimestamps(id);
@@ -61,19 +83,45 @@ app.MapPost("/i/{id}/update", async (string id, HttpRequest request, FreezerRepo
     var form = await request.ReadFormAsync();
     var rawName = form["name"].ToString();
     var trimmedName = rawName.Trim();
+    var quantityValid = TryParseQuantity(form, out var quantity, out var rawQuantity);
 
     if (string.IsNullOrWhiteSpace(trimmedName))
     {
         var current = repo.GetItem(id);
         var timestamps = current is not null ? repo.GetItemTimestamps(id) : null;
-        var html = HtmlPages.RenderItemPage(id, current, timestamps, nameOverride: rawName, errorMessage: "Please enter a name.");
+        var html = HtmlPages.RenderItemPage(
+            id,
+            current,
+            timestamps,
+            nameOverride: rawName,
+            quantityOverride: rawQuantity,
+            errorMessage: "Please enter a name.");
         return HtmlResult(html, StatusCodes.Status400BadRequest);
     }
 
-    var result = repo.UpdateItem(id, trimmedName);
+    if (!quantityValid)
+    {
+        var current = repo.GetItem(id);
+        var timestamps = current is not null ? repo.GetItemTimestamps(id) : null;
+        var html = HtmlPages.RenderItemPage(
+            id,
+            current,
+            timestamps,
+            nameOverride: rawName,
+            quantityOverride: rawQuantity,
+            errorMessage: "Please enter a whole number 0 or greater for quantity.");
+        return HtmlResult(html, StatusCodes.Status400BadRequest);
+    }
+
+    var result = repo.UpdateItem(id, trimmedName, quantity);
     if (result.Status == MutationStatus.NotFound)
     {
-        var html = HtmlPages.RenderItemPage(id, null, nameOverride: rawName, errorMessage: "Item not found.");
+        var html = HtmlPages.RenderItemPage(
+            id,
+            null,
+            nameOverride: rawName,
+            quantityOverride: rawQuantity,
+            errorMessage: "Item not found.");
         return HtmlResult(html, StatusCodes.Status404NotFound);
     }
 
@@ -119,19 +167,45 @@ app.MapPost("/i/{id}/readd", async (string id, HttpRequest request, FreezerRepos
     var form = await request.ReadFormAsync();
     var rawName = form["name"].ToString();
     var trimmedName = rawName.Trim();
+    var quantityValid = TryParseQuantity(form, out var quantity, out var rawQuantity);
 
     if (string.IsNullOrWhiteSpace(trimmedName))
     {
         var current = repo.GetItem(id);
         var timestamps = current is not null ? repo.GetItemTimestamps(id) : null;
-        var html = HtmlPages.RenderItemPage(id, current, timestamps, nameOverride: rawName, errorMessage: "Please enter a name.");
+        var html = HtmlPages.RenderItemPage(
+            id,
+            current,
+            timestamps,
+            nameOverride: rawName,
+            quantityOverride: rawQuantity,
+            errorMessage: "Please enter a name.");
         return HtmlResult(html, StatusCodes.Status400BadRequest);
     }
 
-    var result = repo.ReaddItem(id, trimmedName);
+    if (!quantityValid)
+    {
+        var current = repo.GetItem(id);
+        var timestamps = current is not null ? repo.GetItemTimestamps(id) : null;
+        var html = HtmlPages.RenderItemPage(
+            id,
+            current,
+            timestamps,
+            nameOverride: rawName,
+            quantityOverride: rawQuantity,
+            errorMessage: "Please enter a whole number 0 or greater for quantity.");
+        return HtmlResult(html, StatusCodes.Status400BadRequest);
+    }
+
+    var result = repo.ReaddItem(id, trimmedName, quantity);
     if (result.Status == MutationStatus.NotFound)
     {
-        var html = HtmlPages.RenderItemPage(id, null, nameOverride: rawName, errorMessage: "Item not found.");
+        var html = HtmlPages.RenderItemPage(
+            id,
+            null,
+            nameOverride: rawName,
+            quantityOverride: rawQuantity,
+            errorMessage: "Item not found.");
         return HtmlResult(html, StatusCodes.Status404NotFound);
     }
 
@@ -150,6 +224,13 @@ app.MapPost("/i/{id}/readd", async (string id, HttpRequest request, FreezerRepos
 });
 
 app.Run();
+
+static bool TryParseQuantity(IFormCollection form, out int quantity, out string rawQuantity)
+{
+    rawQuantity = form["quantity"].ToString();
+    return int.TryParse(rawQuantity.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out quantity)
+        && quantity >= 0;
+}
 
 static IResult HtmlResult(string html, int statusCode = StatusCodes.Status200OK) =>
     Results.Content(html, "text/html; charset=utf-8", statusCode: statusCode);

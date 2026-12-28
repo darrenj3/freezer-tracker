@@ -56,7 +56,7 @@ public sealed class FreezerDb
                     id TEXT PRIMARY KEY,
                     name TEXT NOT NULL,
                     state INTEGER NOT NULL DEFAULT 1 CHECK (state > 0),
-                    quantity INTEGER NOT NULL DEFAULT 1
+                    quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity >= 0)
                 );
 
                 CREATE TABLE IF NOT EXISTS item_events (
@@ -65,6 +65,7 @@ public sealed class FreezerDb
                     event_type INTEGER NOT NULL CHECK (event_type > 0),
                     from_state INTEGER NULL,
                     to_state INTEGER NULL,
+                    quantity INTEGER NULL,
                     note TEXT NULL,
                     occurred_at TEXT NOT NULL
                 );
@@ -75,30 +76,43 @@ public sealed class FreezerDb
             tableCommand.ExecuteNonQuery();
         }
 
-        EnsureQuantityColumn(connection);
+        EnsureColumn(
+            connection,
+            "items",
+            "quantity",
+            "ALTER TABLE items ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity >= 0);");
+        EnsureColumn(
+            connection,
+            "item_events",
+            "quantity",
+            "ALTER TABLE item_events ADD COLUMN quantity INTEGER NULL;");
     }
 
-    private static void EnsureQuantityColumn(SqliteConnection connection)
+    private static void EnsureColumn(
+        SqliteConnection connection,
+        string tableName,
+        string columnName,
+        string alterSql)
     {
-        var hasQuantity = false;
+        var exists = false;
         using (var infoCommand = connection.CreateCommand())
         {
-            infoCommand.CommandText = "PRAGMA table_info(items);";
+            infoCommand.CommandText = $"PRAGMA table_info({tableName});";
             using var reader = infoCommand.ExecuteReader();
             while (reader.Read())
             {
-                if (string.Equals(reader.GetString(1), "quantity", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(reader.GetString(1), columnName, StringComparison.OrdinalIgnoreCase))
                 {
-                    hasQuantity = true;
+                    exists = true;
                     break;
                 }
             }
         }
 
-        if (!hasQuantity)
+        if (!exists)
         {
             using var alterCommand = connection.CreateCommand();
-            alterCommand.CommandText = "ALTER TABLE items ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1;";
+            alterCommand.CommandText = alterSql;
             alterCommand.ExecuteNonQuery();
         }
     }
