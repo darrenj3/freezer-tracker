@@ -133,23 +133,6 @@ public static class HtmlPages
         .field {
             margin-bottom: 16px;
         }
-        .item-dates {
-            margin: -4px 0 16px 0;
-            padding: 10px 12px;
-            background: var(--notice-bg);
-            border: 1px solid var(--notice-border);
-            border-radius: 10px;
-            font-size: 14px;
-            line-height: 1.5;
-            color: var(--notice-text);
-        }
-        .item-date {
-            margin: 0;
-        }
-        .item-date-label {
-            font-weight: 600;
-            color: var(--text);
-        }
         label {
             display: block;
             margin-bottom: 6px;
@@ -224,6 +207,41 @@ public static class HtmlPages
             background: var(--neutral-bg);
         }
         .qty-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+        .date-control {
+            display: flex;
+            align-items: stretch;
+            gap: 8px;
+        }
+        .date-control input[type="text"] {
+            flex: 1;
+            min-width: 0;
+            font-variant-numeric: tabular-nums;
+        }
+        .date-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 48px;
+            padding: 0 14px;
+            font-size: 15px;
+            font-weight: 600;
+            line-height: 1;
+            color: var(--primary);
+            background: #ffffff;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            cursor: pointer;
+            white-space: nowrap;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .date-btn:active:not(:disabled) {
+            background: var(--neutral-bg);
+        }
+        .date-btn:disabled {
             opacity: 0.4;
             cursor: not-allowed;
         }
@@ -523,10 +541,35 @@ public static class HtmlPages
             var qtyInput = document.getElementById('item-quantity');
             var qtyDecBtn = document.getElementById('qty-dec');
             var qtyIncBtn = document.getElementById('qty-inc');
+            var dateInput = document.getElementById('item-date');
+            var dateTodayBtn = document.getElementById('date-today');
             var nameButtons = Array.prototype.slice.call(document.querySelectorAll('button[data-requires-name="true"]'));
             var submitButtons = Array.prototype.slice.call(document.querySelectorAll('button[type="submit"]'));
             var forms = Array.prototype.slice.call(document.querySelectorAll('form'));
             var submitting = false;
+
+            function pad2(n) {
+                return (n < 10 ? '0' : '') + n;
+            }
+
+            function syncDateButtons() {
+                if (dateTodayBtn) {
+                    dateTodayBtn.disabled = submitting;
+                }
+            }
+
+            if (dateTodayBtn && dateInput) {
+                dateTodayBtn.addEventListener('click', function () {
+                    if (submitting) {
+                        return;
+                    }
+                    var now = new Date();
+                    dateInput.value =
+                        pad2(now.getMonth() + 1) + '-' +
+                        pad2(now.getDate()) + '-' +
+                        now.getFullYear();
+                });
+            }
 
             function parseQty() {
                 if (!qtyInput) {
@@ -604,6 +647,7 @@ public static class HtmlPages
                             submitButtons[j].disabled = true;
                         }
                         syncQtyButtons();
+                        syncDateButtons();
                     });
                 })(forms[i]);
             }
@@ -615,11 +659,8 @@ public static class HtmlPages
                 }
                 syncNameButtons();
                 syncQtyButtons();
+                syncDateButtons();
             });
-
-            function pad2(n) {
-                return (n < 10 ? '0' : '') + n;
-            }
 
             var timeElements = document.querySelectorAll('time.local-time[datetime]');
             for (var t = 0; t < timeElements.length; t++) {
@@ -642,6 +683,7 @@ public static class HtmlPages
 
             syncNameButtons();
             syncQtyButtons();
+            syncDateButtons();
         })();
         </script>
         """;
@@ -722,9 +764,9 @@ public static class HtmlPages
     public static string RenderItemPage(
         string id,
         FreezerItem? existingItem,
-        ItemTimestamps? timestamps = null,
         string? nameOverride = null,
         string? quantityOverride = null,
+        string? dateOverride = null,
         string? errorMessage = null,
         IReadOnlyList<ItemEventRecord>? events = null)
     {
@@ -733,8 +775,10 @@ public static class HtmlPages
         var inputNameValue = WebUtility.HtmlEncode(nameOverride ?? existingItem?.Name ?? string.Empty);
         var defaultQuantity = (existingItem?.Quantity ?? 1).ToString(CultureInfo.InvariantCulture);
         var inputQuantityValue = WebUtility.HtmlEncode(quantityOverride ?? defaultQuantity);
+        var defaultDate = existingItem?.Date?.ToString("MM-dd-yyyy", CultureInfo.InvariantCulture) ?? string.Empty;
+        var inputDateValue = WebUtility.HtmlEncode(dateOverride ?? defaultDate);
         var quantityFieldHtml = RenderQuantityField(inputQuantityValue);
-        var datesHtml = RenderTimestampsBlock(existingItem, timestamps);
+        var dateFieldHtml = RenderDateField(inputDateValue);
         var historyHtml = RenderHistorySection(events);
 
         var body = new StringBuilder();
@@ -766,6 +810,7 @@ public static class HtmlPages
                       <input id="item-name" name="name" type="text" value="{inputNameValue}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" />
                     </div>
                 {quantityFieldHtml}
+                {dateFieldHtml}
                     <div class="actions">
                       <button type="submit" class="btn btn-primary" data-requires-name="true">Add</button>
                     </div>
@@ -783,7 +828,7 @@ public static class HtmlPages
                       <input id="item-name" name="name" type="text" value="{inputNameValue}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" />
                     </div>
                 {quantityFieldHtml}
-                {datesHtml}
+                {dateFieldHtml}
                     <div class="actions">
                       <button type="submit" class="btn btn-primary" data-requires-name="true">Update</button>
                     </div>
@@ -805,7 +850,7 @@ public static class HtmlPages
                       <input id="item-name" name="name" type="text" value="{inputNameValue}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" />
                     </div>
                 {quantityFieldHtml}
-                {datesHtml}
+                {dateFieldHtml}
                     <div class="actions">
                       <button type="submit" class="btn btn-primary" data-requires-name="true">Re-add</button>
                     </div>
@@ -947,36 +992,15 @@ public static class HtmlPages
             </div>
         """;
 
-    private static string RenderTimestampsBlock(FreezerItem? existingItem, ItemTimestamps? timestamps)
-    {
-        if (existingItem is null || timestamps is null)
-        {
-            return string.Empty;
-        }
-
-        var showDateAdded = timestamps.DateAdded.HasValue;
-        var showDateRemoved = timestamps.DateRemoved.HasValue &&
-            (existingItem.State == ItemState.Removed ||
-             (timestamps.DateAdded.HasValue && timestamps.DateRemoved.Value > timestamps.DateAdded.Value));
-
-        if (!showDateAdded && !showDateRemoved)
-        {
-            return string.Empty;
-        }
-
-        var sb = new StringBuilder();
-        sb.AppendLine("""    <div class="item-dates">""");
-        if (showDateAdded)
-        {
-            sb.AppendLine($"""      <p class="item-date"><span class="item-date-label">Date Added:</span> {RenderTimeElement(timestamps.DateAdded!.Value)}</p>""");
-        }
-        if (showDateRemoved)
-        {
-            sb.AppendLine($"""      <p class="item-date"><span class="item-date-label">Date Removed:</span> {RenderTimeElement(timestamps.DateRemoved!.Value)}</p>""");
-        }
-        sb.Append("    </div>");
-        return sb.ToString();
-    }
+    private static string RenderDateField(string encodedValue) => $"""
+            <div class="field">
+              <label for="item-date">Date</label>
+              <div class="date-control">
+                <input id="item-date" name="date" type="text" placeholder="MM-DD-YYYY" inputmode="numeric" value="{encodedValue}" autocomplete="off" enterkeyhint="done" />
+                <button type="button" class="date-btn" id="date-today">Today</button>
+              </div>
+            </div>
+        """;
 
     private static string RenderTimeElement(DateTimeOffset timestamp)
     {

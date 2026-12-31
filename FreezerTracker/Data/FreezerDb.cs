@@ -56,7 +56,8 @@ public sealed class FreezerDb
                     id TEXT PRIMARY KEY,
                     name TEXT NOT NULL,
                     state INTEGER NOT NULL DEFAULT 1 CHECK (state > 0),
-                    quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity >= 0)
+                    quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity >= 0),
+                    date TEXT NULL
                 );
 
                 CREATE TABLE IF NOT EXISTS item_events (
@@ -81,6 +82,11 @@ public sealed class FreezerDb
             "items",
             "quantity",
             "ALTER TABLE items ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity >= 0);");
+        EnsureColumn(
+            connection,
+            "items",
+            "date",
+            "ALTER TABLE items ADD COLUMN date TEXT NULL;");
         EnsureColumn(
             connection,
             "item_events",

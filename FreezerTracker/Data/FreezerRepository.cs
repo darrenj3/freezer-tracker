@@ -13,8 +13,6 @@ public enum MutationStatus
 
 public sealed record ItemMutationResult(MutationStatus Status, FreezerItem? Item = null);
 
-public sealed record ItemTimestamps(DateTimeOffset? DateAdded, DateTimeOffset? DateRemoved);
-
 public sealed record ItemEventRecord(
     long EventId,
     ItemEventType EventType,
@@ -39,7 +37,7 @@ public sealed class FreezerRepository
 
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT id, name, state, quantity
+            SELECT id, name, state, quantity, date
             FROM items
             WHERE state = $state
             ORDER BY name COLLATE NOCASE, id;
@@ -56,51 +54,12 @@ public sealed class FreezerRepository
 
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT id, name, state, quantity
+            SELECT id, name, state, quantity, date
             FROM items
             ORDER BY state ASC, name COLLATE NOCASE, id;
             """;
 
         return ReadItems(command);
-    }
-
-    public ItemTimestamps GetItemTimestamps(string id)
-    {
-        using var connection = _db.CreateConnection();
-        connection.Open();
-
-        DateTimeOffset? dateAdded = null;
-        using (var addedCommand = connection.CreateCommand())
-        {
-            addedCommand.CommandText = """
-                SELECT occurred_at
-                FROM item_events
-                WHERE item_id = $id AND event_type IN ($added, $reused)
-                ORDER BY occurred_at DESC, event_id DESC
-                LIMIT 1;
-                """;
-            addedCommand.Parameters.AddWithValue("$id", id);
-            addedCommand.Parameters.AddWithValue("$added", (int)ItemEventType.Added);
-            addedCommand.Parameters.AddWithValue("$reused", (int)ItemEventType.Reused);
-            dateAdded = ParseUtcTimestamp(addedCommand.ExecuteScalar() as string);
-        }
-
-        DateTimeOffset? dateRemoved = null;
-        using (var removedCommand = connection.CreateCommand())
-        {
-            removedCommand.CommandText = """
-                SELECT occurred_at
-                FROM item_events
-                WHERE item_id = $id AND event_type = $removed
-                ORDER BY occurred_at DESC, event_id DESC
-                LIMIT 1;
-                """;
-            removedCommand.Parameters.AddWithValue("$id", id);
-            removedCommand.Parameters.AddWithValue("$removed", (int)ItemEventType.Removed);
-            dateRemoved = ParseUtcTimestamp(removedCommand.ExecuteScalar() as string);
-        }
-
-        return new ItemTimestamps(dateAdded, dateRemoved);
     }
 
     public IReadOnlyList<ItemEventRecord> GetItemEvents(string id)
@@ -178,7 +137,7 @@ public sealed class FreezerRepository
         return GetItemCore(connection, transaction: null, id);
     }
 
-    public ItemMutationResult AddItem(string id, string trimmedName, int quantity = 1)
+    public ItemMutationResult AddItem(string id, string trimmedName, int quantity = 1, DateOnly? date = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(quantity);
 
@@ -196,15 +155,18 @@ public sealed class FreezerRepository
         {
             insertItem.Transaction = transaction;
             insertItem.CommandText = """
-                INSERT INTO items (id, name, state, quantity)
-                VALUES ($id, $name, $state, $quantity);
+                INSERT INTO items (id, name, state, quantity, date)
+                VALUES ($id, $name, $state, $quantity, $date);
                 """;
             insertItem.Parameters.AddWithValue("$id", id);
             insertItem.Parameters.AddWithValue("$name", trimmedName);
             insertItem.Parameters.AddWithValue("$state", (int)ItemState.InFreezer);
             insertItem.Parameters.AddWithValue("$quantity", quantity);
+            insertItem.Parameters.AddWithValue("$date", (object?)FormatStoredDate(date) ?? DBNull.Value);
             insertItem.ExecuteNonQuery();
         }
+
+        var addNote = date.HasValue ? $"date: {FormatDisplayDate(date.Value)}" : null;
 
         InsertEvent(
             connection,
@@ -214,16 +176,16 @@ public sealed class FreezerRepository
             fromState: null,
             toState: ItemState.InFreezer,
             quantity: quantity,
-            note: null);
+            note: addNote);
 
         transaction.Commit();
 
         return new ItemMutationResult(
             MutationStatus.Success,
-            new FreezerItem(id, trimmedName, ItemState.InFreezer, quantity));
+            new FreezerItem(id, trimmedName, ItemState.InFreezer, quantity, date));
     }
 
-    public ItemMutationResult UpdateItem(string id, string trimmedName, int quantity)
+    public ItemMutationResult UpdateItem(string id, string trimmedName, int quantity, DateOnly? date)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(quantity);
 
@@ -247,16 +209,17 @@ public sealed class FreezerRepository
             updateItem.Transaction = transaction;
             updateItem.CommandText = """
                 UPDATE items
-                SET name = $name, quantity = $quantity
+                SET name = $name, quantity = $quantity, date = $date
                 WHERE id = $id;
                 """;
             updateItem.Parameters.AddWithValue("$name", trimmedName);
             updateItem.Parameters.AddWithValue("$quantity", quantity);
+            updateItem.Parameters.AddWithValue("$date", (object?)FormatStoredDate(date) ?? DBNull.Value);
             updateItem.Parameters.AddWithValue("$id", id);
             updateItem.ExecuteNonQuery();
         }
 
-        var note = BuildChangeNote(existing.Name, trimmedName, existing.Quantity, quantity);
+        var note = BuildChangeNote(existing.Name, trimmedName, existing.Quantity, quantity, existing.Date, date);
 
         InsertEvent(
             connection,
@@ -272,7 +235,7 @@ public sealed class FreezerRepository
 
         return new ItemMutationResult(
             MutationStatus.Success,
-            existing with { Name = trimmedName, Quantity = quantity });
+            existing with { Name = trimmedName, Quantity = quantity, Date = date });
     }
 
     public ItemMutationResult RemoveItem(string id)
@@ -322,7 +285,7 @@ public sealed class FreezerRepository
             existing with { State = ItemState.Removed });
     }
 
-    public ItemMutationResult ReaddItem(string id, string trimmedName, int quantity)
+    public ItemMutationResult ReaddItem(string id, string trimmedName, int quantity, DateOnly? date)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(quantity);
 
@@ -346,17 +309,18 @@ public sealed class FreezerRepository
             updateItem.Transaction = transaction;
             updateItem.CommandText = """
                 UPDATE items
-                SET name = $name, state = $state, quantity = $quantity
+                SET name = $name, state = $state, quantity = $quantity, date = $date
                 WHERE id = $id;
                 """;
             updateItem.Parameters.AddWithValue("$name", trimmedName);
             updateItem.Parameters.AddWithValue("$state", (int)ItemState.InFreezer);
             updateItem.Parameters.AddWithValue("$quantity", quantity);
+            updateItem.Parameters.AddWithValue("$date", (object?)FormatStoredDate(date) ?? DBNull.Value);
             updateItem.Parameters.AddWithValue("$id", id);
             updateItem.ExecuteNonQuery();
         }
 
-        var note = BuildChangeNote(existing.Name, trimmedName, existing.Quantity, quantity);
+        var note = BuildChangeNote(existing.Name, trimmedName, existing.Quantity, quantity, existing.Date, date);
 
         InsertEvent(
             connection,
@@ -372,7 +336,7 @@ public sealed class FreezerRepository
 
         return new ItemMutationResult(
             MutationStatus.Success,
-            existing with { Name = trimmedName, State = ItemState.InFreezer, Quantity = quantity });
+            existing with { Name = trimmedName, State = ItemState.InFreezer, Quantity = quantity, Date = date });
     }
 
     private static FreezerItem? GetItemCore(SqliteConnection connection, SqliteTransaction? transaction, string id)
@@ -380,7 +344,7 @@ public sealed class FreezerRepository
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            SELECT id, name, state, quantity
+            SELECT id, name, state, quantity, date
             FROM items
             WHERE id = $id;
             """;
@@ -396,27 +360,36 @@ public sealed class FreezerRepository
             reader.GetString(0),
             reader.GetString(1),
             (ItemState)reader.GetInt32(2),
-            reader.GetInt32(3));
+            reader.GetInt32(3),
+            reader.IsDBNull(4) ? null : ParseStoredDate(reader.GetString(4)));
     }
 
-    private static string? BuildChangeNote(string oldName, string newName, int oldQuantity, int newQuantity)
+    private static string? BuildChangeNote(
+        string oldName,
+        string newName,
+        int oldQuantity,
+        int newQuantity,
+        DateOnly? oldDate,
+        DateOnly? newDate)
     {
-        var nameChanged = !string.Equals(oldName, newName, StringComparison.Ordinal);
-        var quantityChanged = oldQuantity != newQuantity;
+        var changes = new List<string>(3);
 
-        if (!nameChanged && !quantityChanged)
+        if (!string.Equals(oldName, newName, StringComparison.Ordinal))
         {
-            return null;
+            changes.Add($"{oldName} -> {newName}");
         }
 
-        if (nameChanged && quantityChanged)
+        if (oldQuantity != newQuantity)
         {
-            return $"{oldName} -> {newName}; qty: {oldQuantity} -> {newQuantity}";
+            changes.Add($"qty: {oldQuantity} -> {newQuantity}");
         }
 
-        return nameChanged
-            ? $"{oldName} -> {newName}"
-            : $"qty: {oldQuantity} -> {newQuantity}";
+        if (oldDate != newDate)
+        {
+            changes.Add($"date: {FormatDisplayDateOrNone(oldDate)} -> {FormatDisplayDateOrNone(newDate)}");
+        }
+
+        return changes.Count == 0 ? null : string.Join("; ", changes);
     }
 
     private static void InsertEvent(
@@ -455,10 +428,37 @@ public sealed class FreezerRepository
                 reader.GetString(0),
                 reader.GetString(1),
                 (ItemState)reader.GetInt32(2),
-                reader.GetInt32(3)));
+                reader.GetInt32(3),
+                reader.IsDBNull(4) ? null : ParseStoredDate(reader.GetString(4))));
         }
 
         return items;
+    }
+
+    private static string? FormatStoredDate(DateOnly? date) =>
+        date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static string FormatDisplayDate(DateOnly date) =>
+        date.ToString("MM-dd-yyyy", CultureInfo.InvariantCulture);
+
+    private static string FormatDisplayDateOrNone(DateOnly? date) =>
+        date.HasValue ? FormatDisplayDate(date.Value) : "(none)";
+
+    private static DateOnly? ParseStoredDate(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        return DateOnly.TryParseExact(
+            raw.Trim(),
+            ["yyyy-MM-dd", "MM-dd-yyyy"],
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out var parsed)
+            ? parsed
+            : null;
     }
 
     private static DateTimeOffset? ParseUtcTimestamp(string? raw)

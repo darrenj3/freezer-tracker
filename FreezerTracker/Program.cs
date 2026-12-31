@@ -32,6 +32,7 @@ app.MapPost("/i/{id}/add", async (string id, HttpRequest request, FreezerReposit
     var rawName = form["name"].ToString();
     var trimmedName = rawName.Trim();
     var quantityValid = TryParseQuantity(form, out var quantity, out var rawQuantity);
+    var dateValid = TryParseOptionalDate(form, out var date, out var rawDate);
 
     if (string.IsNullOrWhiteSpace(trimmedName))
     {
@@ -41,6 +42,7 @@ app.MapPost("/i/{id}/add", async (string id, HttpRequest request, FreezerReposit
             repo,
             nameOverride: rawName,
             quantityOverride: rawQuantity,
+            dateOverride: rawDate,
             errorMessage: "Please enter a name.",
             statusCode: StatusCodes.Status400BadRequest);
     }
@@ -53,11 +55,25 @@ app.MapPost("/i/{id}/add", async (string id, HttpRequest request, FreezerReposit
             repo,
             nameOverride: rawName,
             quantityOverride: rawQuantity,
+            dateOverride: rawDate,
             errorMessage: "Please enter a whole number 0 or greater for quantity.",
             statusCode: StatusCodes.Status400BadRequest);
     }
 
-    var result = repo.AddItem(id, trimmedName, quantity);
+    if (!dateValid)
+    {
+        return RenderItemResponse(
+            id,
+            repo.GetItem(id),
+            repo,
+            nameOverride: rawName,
+            quantityOverride: rawQuantity,
+            dateOverride: rawDate,
+            errorMessage: "Please enter a valid date in MM-DD-YYYY format.",
+            statusCode: StatusCodes.Status400BadRequest);
+    }
+
+    var result = repo.AddItem(id, trimmedName, quantity, date);
     if (result.Status == MutationStatus.AlreadyExists)
     {
         return RenderItemResponse(
@@ -77,6 +93,7 @@ app.MapPost("/i/{id}/update", async (string id, HttpRequest request, FreezerRepo
     var rawName = form["name"].ToString();
     var trimmedName = rawName.Trim();
     var quantityValid = TryParseQuantity(form, out var quantity, out var rawQuantity);
+    var dateValid = TryParseOptionalDate(form, out var date, out var rawDate);
 
     if (string.IsNullOrWhiteSpace(trimmedName))
     {
@@ -86,6 +103,7 @@ app.MapPost("/i/{id}/update", async (string id, HttpRequest request, FreezerRepo
             repo,
             nameOverride: rawName,
             quantityOverride: rawQuantity,
+            dateOverride: rawDate,
             errorMessage: "Please enter a name.",
             statusCode: StatusCodes.Status400BadRequest);
     }
@@ -98,11 +116,25 @@ app.MapPost("/i/{id}/update", async (string id, HttpRequest request, FreezerRepo
             repo,
             nameOverride: rawName,
             quantityOverride: rawQuantity,
+            dateOverride: rawDate,
             errorMessage: "Please enter a whole number 0 or greater for quantity.",
             statusCode: StatusCodes.Status400BadRequest);
     }
 
-    var result = repo.UpdateItem(id, trimmedName, quantity);
+    if (!dateValid)
+    {
+        return RenderItemResponse(
+            id,
+            repo.GetItem(id),
+            repo,
+            nameOverride: rawName,
+            quantityOverride: rawQuantity,
+            dateOverride: rawDate,
+            errorMessage: "Please enter a valid date in MM-DD-YYYY format.",
+            statusCode: StatusCodes.Status400BadRequest);
+    }
+
+    var result = repo.UpdateItem(id, trimmedName, quantity, date);
     if (result.Status == MutationStatus.NotFound)
     {
         return RenderItemResponse(
@@ -111,6 +143,7 @@ app.MapPost("/i/{id}/update", async (string id, HttpRequest request, FreezerRepo
             repo,
             nameOverride: rawName,
             quantityOverride: rawQuantity,
+            dateOverride: rawDate,
             errorMessage: "Item not found.",
             statusCode: StatusCodes.Status404NotFound);
     }
@@ -160,6 +193,7 @@ app.MapPost("/i/{id}/readd", async (string id, HttpRequest request, FreezerRepos
     var rawName = form["name"].ToString();
     var trimmedName = rawName.Trim();
     var quantityValid = TryParseQuantity(form, out var quantity, out var rawQuantity);
+    var dateValid = TryParseOptionalDate(form, out var date, out var rawDate);
 
     if (string.IsNullOrWhiteSpace(trimmedName))
     {
@@ -169,6 +203,7 @@ app.MapPost("/i/{id}/readd", async (string id, HttpRequest request, FreezerRepos
             repo,
             nameOverride: rawName,
             quantityOverride: rawQuantity,
+            dateOverride: rawDate,
             errorMessage: "Please enter a name.",
             statusCode: StatusCodes.Status400BadRequest);
     }
@@ -181,11 +216,25 @@ app.MapPost("/i/{id}/readd", async (string id, HttpRequest request, FreezerRepos
             repo,
             nameOverride: rawName,
             quantityOverride: rawQuantity,
+            dateOverride: rawDate,
             errorMessage: "Please enter a whole number 0 or greater for quantity.",
             statusCode: StatusCodes.Status400BadRequest);
     }
 
-    var result = repo.ReaddItem(id, trimmedName, quantity);
+    if (!dateValid)
+    {
+        return RenderItemResponse(
+            id,
+            repo.GetItem(id),
+            repo,
+            nameOverride: rawName,
+            quantityOverride: rawQuantity,
+            dateOverride: rawDate,
+            errorMessage: "Please enter a valid date in MM-DD-YYYY format.",
+            statusCode: StatusCodes.Status400BadRequest);
+    }
+
+    var result = repo.ReaddItem(id, trimmedName, quantity, date);
     if (result.Status == MutationStatus.NotFound)
     {
         return RenderItemResponse(
@@ -194,6 +243,7 @@ app.MapPost("/i/{id}/readd", async (string id, HttpRequest request, FreezerRepos
             repo,
             nameOverride: rawName,
             quantityOverride: rawQuantity,
+            dateOverride: rawDate,
             errorMessage: "Item not found.",
             statusCode: StatusCodes.Status404NotFound);
     }
@@ -219,17 +269,17 @@ static IResult RenderItemResponse(
     FreezerRepository repo,
     string? nameOverride = null,
     string? quantityOverride = null,
+    string? dateOverride = null,
     string? errorMessage = null,
     int statusCode = StatusCodes.Status200OK)
 {
-    var timestamps = item is not null ? repo.GetItemTimestamps(id) : null;
     var events = repo.GetItemEvents(id);
     var html = HtmlPages.RenderItemPage(
         id,
         item,
-        timestamps,
         nameOverride: nameOverride,
         quantityOverride: quantityOverride,
+        dateOverride: dateOverride,
         errorMessage: errorMessage,
         events: events);
     return HtmlResult(html, statusCode);
@@ -240,6 +290,31 @@ static bool TryParseQuantity(IFormCollection form, out int quantity, out string 
     rawQuantity = form["quantity"].ToString();
     return int.TryParse(rawQuantity.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out quantity)
         && quantity >= 0;
+}
+
+static bool TryParseOptionalDate(IFormCollection form, out DateOnly? date, out string rawDate)
+{
+    rawDate = form["date"].ToString();
+    var trimmed = rawDate.Trim();
+    if (string.IsNullOrEmpty(trimmed))
+    {
+        date = null;
+        return true;
+    }
+
+    if (DateOnly.TryParseExact(
+        trimmed,
+        ["MM-dd-yyyy", "M-d-yyyy"],
+        CultureInfo.InvariantCulture,
+        DateTimeStyles.None,
+        out var parsed))
+    {
+        date = parsed;
+        return true;
+    }
+
+    date = null;
+    return false;
 }
 
 static IResult HtmlResult(string html, int statusCode = StatusCodes.Status200OK) =>
