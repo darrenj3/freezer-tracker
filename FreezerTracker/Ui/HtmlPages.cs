@@ -36,6 +36,9 @@ public static class HtmlPages
         * {
             box-sizing: border-box;
         }
+        [hidden] {
+            display: none !important;
+        }
         html {
             min-height: 100%;
             background-color: var(--bg-top);
@@ -154,6 +157,7 @@ public static class HtmlPages
             font-weight: 600;
         }
         input[type="text"],
+        input[type="search"],
         input[type="number"] {
             width: 100%;
             min-height: 48px;
@@ -168,10 +172,22 @@ public static class HtmlPages
             appearance: none;
         }
         input[type="text"]:focus,
+        input[type="search"]:focus,
         input[type="number"]:focus {
             outline: 2px solid var(--primary);
             outline-offset: 1px;
             border-color: var(--primary);
+        }
+        .search-wrap {
+            margin-bottom: 16px;
+        }
+        input[type="search"].search-input {
+            padding-left: 40px;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%235b7083' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: 13px center;
+            background-size: 18px 18px;
+            box-shadow: var(--card-shadow);
         }
         .qty-control {
             display: flex;
@@ -451,6 +467,55 @@ public static class HtmlPages
         }
         """;
 
+    private const string HomeScript = """
+        <script>
+        (function () {
+            var searchInput = document.getElementById('item-search');
+            var itemList = document.getElementById('item-list');
+            var emptyState = document.getElementById('search-empty');
+            if (!searchInput || !itemList) {
+                return;
+            }
+
+            var listItems = Array.prototype.slice.call(itemList.children);
+            var entries = [];
+            for (var i = 0; i < listItems.length; i++) {
+                var li = listItems[i];
+                var nameEl = li.querySelector('.item-name');
+                var name = nameEl ? nameEl.textContent : '';
+                entries.push({
+                    el: li,
+                    nameLower: name.toLowerCase()
+                });
+            }
+
+            function applyFilter() {
+                var query = searchInput.value.toLowerCase();
+                var visibleCount = 0;
+                for (var i = 0; i < entries.length; i++) {
+                    var entry = entries[i];
+                    var matches = query.length === 0 || entry.nameLower.indexOf(query) !== -1;
+                    entry.el.hidden = !matches;
+                    if (matches) {
+                        visibleCount++;
+                    }
+                }
+
+                itemList.hidden = visibleCount === 0;
+                if (emptyState) {
+                    emptyState.hidden = visibleCount > 0;
+                }
+            }
+
+            searchInput.addEventListener('input', applyFilter);
+            searchInput.addEventListener('search', applyFilter);
+            window.addEventListener('pageshow', applyFilter);
+
+            applyFilter();
+        })();
+        </script>
+        """;
+
     private const string ItemScript = """
         <script>
         (function () {
@@ -591,6 +656,12 @@ public static class HtmlPages
         body.AppendLine("  <h1>Freezer Tracker</h1>");
         body.AppendLine("</header>");
 
+        body.AppendLine("""
+            <div class="search-wrap">
+              <input id="item-search" class="search-input" type="search" placeholder="Search items..." aria-label="Search items" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" />
+            </div>
+            """);
+
         if (!string.IsNullOrWhiteSpace(confirmationMessage))
         {
             var encodedMsg = WebUtility.HtmlEncode(confirmationMessage);
@@ -610,7 +681,7 @@ public static class HtmlPages
         }
         else
         {
-            body.AppendLine("""<ul class="item-list">""");
+            body.AppendLine("""<ul class="item-list" id="item-list">""");
             foreach (var item in items)
             {
                 var href = WebUtility.HtmlEncode($"/i/{Uri.EscapeDataString(item.Id)}");
@@ -628,6 +699,11 @@ public static class HtmlPages
                     """);
             }
             body.AppendLine("</ul>");
+            body.AppendLine("""
+                <div class="card" id="search-empty" hidden>
+                  <p class="empty">No matching items.</p>
+                </div>
+                """);
         }
 
         var toggleHref = showAll ? "/" : "/?all=true";
@@ -640,7 +716,7 @@ public static class HtmlPages
             </div>
             """);
 
-        return RenderDocument("Freezer Tracker", body.ToString(), script: null);
+        return RenderDocument("Freezer Tracker", body.ToString(), script: HomeScript);
     }
 
     public static string RenderItemPage(
