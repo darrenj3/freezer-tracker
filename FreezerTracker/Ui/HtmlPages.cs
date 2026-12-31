@@ -324,6 +324,7 @@ public static class HtmlPages
         }
         .item-link-removed .item-name,
         .item-link-removed .item-meta,
+        .item-link-removed .item-date,
         .item-link-removed .item-qty {
             color: var(--muted);
         }
@@ -331,6 +332,19 @@ public static class HtmlPages
             font-size: 17px;
             font-weight: 600;
             word-break: break-word;
+            min-width: 0;
+        }
+        .item-trailing {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+        .item-date {
+            font-size: 13px;
+            color: var(--muted);
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
         }
         .item-qty {
             font-size: 13px;
@@ -731,11 +745,16 @@ public static class HtmlPages
                 var linkClass = item.State == ItemState.Removed
                     ? "item-link item-link-removed"
                     : "item-link";
+                var dateHtml = item.Date.HasValue
+                    ? $"""<span class="item-date">{WebUtility.HtmlEncode(item.Date.Value.ToString("MM-dd-yyyy", CultureInfo.InvariantCulture))}</span>"""
+                    : string.Empty;
                 body.AppendLine($"""
                       <li>
                         <a class="{linkClass}" href="{href}">
                           <span class="item-name">{encodedName}</span>
-                          <span class="item-qty">&times;{item.Quantity}</span>
+                          <span class="item-trailing">
+                            {dateHtml}<span class="item-qty">&times;{item.Quantity}</span>
+                          </span>
                         </a>
                       </li>
                     """);
