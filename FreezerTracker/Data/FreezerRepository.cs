@@ -439,7 +439,7 @@ public sealed class FreezerRepository
         date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static string FormatDisplayDate(DateOnly date) =>
-        date.ToString("MM-dd-yyyy", CultureInfo.InvariantCulture);
+        date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static string FormatDisplayDateOrNone(DateOnly? date) =>
         date.HasValue ? FormatDisplayDate(date.Value) : "(none)";

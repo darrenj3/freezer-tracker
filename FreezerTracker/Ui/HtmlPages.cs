@@ -579,9 +579,9 @@ public static class HtmlPages
                     }
                     var now = new Date();
                     dateInput.value =
+                        now.getFullYear() + '-' +
                         pad2(now.getMonth() + 1) + '-' +
-                        pad2(now.getDate()) + '-' +
-                        now.getFullYear();
+                        pad2(now.getDate());
                 });
             }
 
@@ -686,9 +686,9 @@ public static class HtmlPages
                     var period = hours24 >= 12 ? 'PM' : 'AM';
                     var hours12 = hours24 % 12 || 12;
                     el.textContent =
+                        d.getFullYear() + '-' +
                         pad2(d.getMonth() + 1) + '-' +
-                        pad2(d.getDate()) + '-' +
-                        d.getFullYear() + ' ' +
+                        pad2(d.getDate()) + ' ' +
                         hours12 + ':' +
                         pad2(d.getMinutes()) + ' ' +
                         period;
@@ -746,7 +746,7 @@ public static class HtmlPages
                     ? "item-link item-link-removed"
                     : "item-link";
                 var dateHtml = item.Date.HasValue
-                    ? $"""<span class="item-date">{WebUtility.HtmlEncode(item.Date.Value.ToString("MM-dd-yyyy", CultureInfo.InvariantCulture))}</span>"""
+                    ? $"""<span class="item-date">{WebUtility.HtmlEncode(item.Date.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))}</span>"""
                     : string.Empty;
                 body.AppendLine($"""
                       <li>
@@ -794,7 +794,7 @@ public static class HtmlPages
         var inputNameValue = WebUtility.HtmlEncode(nameOverride ?? existingItem?.Name ?? string.Empty);
         var defaultQuantity = (existingItem?.Quantity ?? 1).ToString(CultureInfo.InvariantCulture);
         var inputQuantityValue = WebUtility.HtmlEncode(quantityOverride ?? defaultQuantity);
-        var defaultDate = existingItem?.Date?.ToString("MM-dd-yyyy", CultureInfo.InvariantCulture) ?? string.Empty;
+        var defaultDate = existingItem?.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
         var inputDateValue = WebUtility.HtmlEncode(dateOverride ?? defaultDate);
         var quantityFieldHtml = RenderQuantityField(inputQuantityValue);
         var dateFieldHtml = RenderDateField(inputDateValue);
@@ -1015,7 +1015,7 @@ public static class HtmlPages
             <div class="field">
               <label for="item-date">Date</label>
               <div class="date-control">
-                <input id="item-date" name="date" type="text" placeholder="MM-DD-YYYY" inputmode="numeric" value="{encodedValue}" autocomplete="off" enterkeyhint="done" />
+                <input id="item-date" name="date" type="text" placeholder="YYYY-MM-DD" inputmode="numeric" value="{encodedValue}" autocomplete="off" enterkeyhint="done" />
                 <button type="button" class="date-btn" id="date-today">Today</button>
               </div>
             </div>
@@ -1025,7 +1025,7 @@ public static class HtmlPages
     {
         var utc = timestamp.ToUniversalTime();
         var isoUtc = WebUtility.HtmlEncode(utc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
-        var fallback = WebUtility.HtmlEncode(utc.ToString("MM-dd-yyyy h:mm tt 'UTC'", CultureInfo.InvariantCulture));
+        var fallback = WebUtility.HtmlEncode(utc.ToString("yyyy-MM-dd h:mm tt 'UTC'", CultureInfo.InvariantCulture));
         return $"""<time class="local-time" datetime="{isoUtc}">{fallback}</time>""";
     }
 

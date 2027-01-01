@@ -69,7 +69,7 @@ app.MapPost("/i/{id}/add", async (string id, HttpRequest request, FreezerReposit
             nameOverride: rawName,
             quantityOverride: rawQuantity,
             dateOverride: rawDate,
-            errorMessage: "Please enter a valid date in MM-DD-YYYY format.",
+            errorMessage: "Please enter a valid date (YYYY-MM-DD, YYYYMMDD, or YYMMDD).",
             statusCode: StatusCodes.Status400BadRequest);
     }
 
@@ -130,7 +130,7 @@ app.MapPost("/i/{id}/update", async (string id, HttpRequest request, FreezerRepo
             nameOverride: rawName,
             quantityOverride: rawQuantity,
             dateOverride: rawDate,
-            errorMessage: "Please enter a valid date in MM-DD-YYYY format.",
+            errorMessage: "Please enter a valid date (YYYY-MM-DD, YYYYMMDD, or YYMMDD).",
             statusCode: StatusCodes.Status400BadRequest);
     }
 
@@ -230,7 +230,7 @@ app.MapPost("/i/{id}/readd", async (string id, HttpRequest request, FreezerRepos
             nameOverride: rawName,
             quantityOverride: rawQuantity,
             dateOverride: rawDate,
-            errorMessage: "Please enter a valid date in MM-DD-YYYY format.",
+            errorMessage: "Please enter a valid date (YYYY-MM-DD, YYYYMMDD, or YYMMDD).",
             statusCode: StatusCodes.Status400BadRequest);
     }
 
@@ -302,9 +302,13 @@ static bool TryParseOptionalDate(IFormCollection form, out DateOnly? date, out s
         return true;
     }
 
+    var candidate = trimmed.Length == 6 && trimmed.All(char.IsAsciiDigit)
+        ? "20" + trimmed
+        : trimmed;
+
     if (DateOnly.TryParseExact(
-        trimmed,
-        ["MM-dd-yyyy", "M-d-yyyy"],
+        candidate,
+        ["yyyy-MM-dd", "yyyyMMdd"],
         CultureInfo.InvariantCulture,
         DateTimeStyles.None,
         out var parsed))
